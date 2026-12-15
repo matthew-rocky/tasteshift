@@ -1,0 +1,324 @@
+{
+  "dataset": "MovieLens 1M",
+  "ratings": 1000209,
+  "users": 6040,
+  "split": {
+    "train": 800168,
+    "validation": 100020,
+    "test": 100021
+  },
+  "coverage": 0.94663121,
+  "covered": 94683,
+  "testUsers": 1209,
+  "validationCoverage": 0.23532294,
+  "parameters": {
+    "halfLife": 365,
+    "tau": 365,
+    "alpha": 0.75,
+    "target": 8,
+    "k": 50,
+    "candidates": 300
+  },
+  "resamples": 10000,
+  "models": [
+    {
+      "id": "knn",
+      "mae": 0.73789901,
+      "rmse": 0.95203563,
+      "support": 32.63063593,
+      "name": "Standard KNN",
+      "ci": [
+        0.00069067,
+        0.00166642
+      ],
+      "delta": 0.00117743
+    },
+    {
+      "id": "exponential",
+      "mae": 0.73792028,
+      "rmse": 0.95205743,
+      "support": 32.12204972,
+      "name": "Exponential decay",
+      "ci": [
+        0.00079501,
+        0.00150271
+      ],
+      "delta": 0.00115616
+    },
+    {
+      "id": "power",
+      "mae": 0.73784222,
+      "rmse": 0.95196116,
+      "support": 32.42410848,
+      "name": "Power decay",
+      "ci": [
+        0.00082816,
+        0.00162986
+      ],
+      "delta": 0.00123422
+    },
+    {
+      "id": "saatd",
+      "mae": 0.73907644,
+      "rmse": 0.95344836,
+      "support": 27.15422012,
+      "name": "SAATD",
+      "ci": null,
+      "delta": null
+    },
+    {
+      "id": "fixed90",
+      "mae": 0.74005234,
+      "rmse": 0.95467912,
+      "support": 27.05561213,
+      "name": "Fixed 90 days",
+      "ci": [
+        -0.00128279,
+        -0.00067549
+      ],
+      "delta": -0.0009759
+    }
+  ],
+  "groups": [
+    {
+      "id": "cold",
+      "label": "No history",
+      "ratings": 4209,
+      "users": 29,
+      "covered": 0,
+      "coverage": 0.0,
+      "extended": 0,
+      "models": [
+        {
+          "id": "knn",
+          "mae": 0.78328418,
+          "rmse": 0.98096929,
+          "support": null
+        },
+        {
+          "id": "exponential",
+          "mae": 0.78328418,
+          "rmse": 0.98096929,
+          "support": null
+        },
+        {
+          "id": "power",
+          "mae": 0.78328418,
+          "rmse": 0.98096929,
+          "support": null
+        },
+        {
+          "id": "saatd",
+          "mae": 0.78328418,
+          "rmse": 0.98096929,
+          "support": null
+        },
+        {
+          "id": "fixed90",
+          "mae": 0.78328418,
+          "rmse": 0.98096929,
+          "support": null
+        }
+      ]
+    },
+    {
+      "id": "short",
+      "label": "1–30 ratings",
+      "ratings": 12572,
+      "users": 145,
+      "covered": 12311,
+      "coverage": 0.97923958,
+      "extended": 2772,
+      "models": [
+        {
+          "id": "knn",
+          "mae": 0.82881394,
+          "rmse": 1.05487535,
+          "support": 25.34242175
+        },
+        {
+          "id": "exponential",
+          "mae": 0.82894656,
+          "rmse": 1.05474057,
+          "support": 24.97541608
+        },
+        {
+          "id": "power",
+          "mae": 0.82878073,
+          "rmse": 1.05464741,
+          "support": 25.19006562
+        },
+        {
+          "id": "saatd",
+          "mae": 0.83018778,
+          "rmse": 1.05619105,
+          "support": 21.22552378
+        },
+        {
+          "id": "fixed90",
+          "mae": 0.83192524,
+          "rmse": 1.05749396,
+          "support": 21.05872855
+        }
+      ]
+    },
+    {
+      "id": "medium",
+      "label": "31–100 ratings",
+      "ratings": 19765,
+      "users": 299,
+      "covered": 19500,
+      "coverage": 0.98659246,
+      "extended": 3390,
+      "models": [
+        {
+          "id": "knn",
+          "mae": 0.73038515,
+          "rmse": 0.94137666,
+          "support": 29.02214646
+        },
+        {
+          "id": "exponential",
+          "mae": 0.73053117,
+          "rmse": 0.94169744,
+          "support": 28.55240244
+        },
+        {
+          "id": "power",
+          "mae": 0.73041004,
+          "rmse": 0.94145413,
+          "support": 28.82319971
+        },
+        {
+          "id": "saatd",
+          "mae": 0.7320027,
+          "rmse": 0.94356454,
+          "support": 24.28826639
+        },
+        {
+          "id": "fixed90",
+          "mae": 0.73311938,
+          "rmse": 0.94547073,
+          "support": 24.15622126
+        }
+      ]
+    },
+    {
+      "id": "long",
+      "label": "101+ ratings",
+      "ratings": 63475,
+      "users": 736,
+      "covered": 62872,
+      "coverage": 0.9905002,
+      "extended": 6639,
+      "models": [
+        {
+          "id": "knn",
+          "mae": 0.71922241,
+          "rmse": 0.93170242,
+          "support": 35.17693237
+        },
+        {
+          "id": "exponential",
+          "mae": 0.71918419,
+          "rmse": 0.93166679,
+          "support": 34.62857613
+        },
+        {
+          "id": "power",
+          "mae": 0.71913175,
+          "rmse": 0.93160925,
+          "support": 34.95744641
+        },
+        {
+          "id": "saatd",
+          "mae": 0.72030197,
+          "rmse": 0.93299354,
+          "support": 29.20400824
+        },
+        {
+          "id": "fixed90",
+          "mae": 0.72114791,
+          "rmse": 0.93408288,
+          "support": 29.12912269
+        }
+      ]
+    }
+  ],
+  "example": {
+    "title": "Godzilla (1954)",
+    "history": 20,
+    "neighbors": 10,
+    "target": 8,
+    "trials": [
+      {
+        "days": 90,
+        "prediction": 3.81598868,
+        "support": 6.82662013,
+        "weights": [
+          0.27911348,
+          0.14988285,
+          0.12414571,
+          0.08676286,
+          0.08973236,
+          0.06563007,
+          0.06416939,
+          0.0552401,
+          0.0446382,
+          0.04068498
+        ]
+      },
+      {
+        "days": 365,
+        "prediction": 3.63583051,
+        "support": 9.50118664,
+        "weights": [
+          0.16085089,
+          0.10441859,
+          0.1143329,
+          0.09447441,
+          0.10115668,
+          0.0821913,
+          0.08122661,
+          0.07813702,
+          0.09064423,
+          0.09256738
+        ]
+      },
+      {
+        "days": 1095,
+        "prediction": 3.59010586,
+        "support": 9.74506488,
+        "weights": [
+          0.1392603,
+          0.09422284,
+          0.10964686,
+          0.09397448,
+          0.10138583,
+          0.0842897,
+          0.0834951,
+          0.0822892,
+          0.10329695,
+          0.10813875
+        ]
+      }
+    ],
+    "actual": 3,
+    "selected": 365
+  },
+  "adaptive": {
+    "extended": 12801,
+    "below": 11014,
+    "shortage": 9495,
+    "days": [
+      90,
+      365,
+      1095
+    ],
+    "counts": [
+      81882,
+      1759,
+      11042
+    ]
+  }
+}

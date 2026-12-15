@@ -221,3 +221,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# TasteShift: local data and generated builds
+.DS_Store
+node_modules/
+*.sqlite*
+*.db
+*.dat
+*.zip
+*.csv
+*.pem
+.env*
+!.env.example
+ml-1m/
+results/
+checks/
+playwright-report/
+test-results/
