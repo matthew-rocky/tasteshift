@@ -1,5 +1,5 @@
 /**
- * Local, deterministic teaching demo. All movie ratings here are fictional.
+ * The demo compares fictional profiles with aggregated MovieLens cohorts.
  * The MovieLens benchmark is separate; changing these controls never refits it.
  */
 export const GENRES = Object.freeze(['Sci-Fi', 'Thriller', 'Drama', 'Adventure', 'Romance', 'Animation'])
@@ -27,7 +27,7 @@ const events = [
   [694, 1, 5], [827, 0, 5], [958, 1, 4], [1050, 0, 5]
 ]
 
-// Reproducible, independent random streams for viewers, films and pairs.
+// Stable genre choices for the fictional seed profiles.
 function random(key) {
   let seed = 2166136261
   for (const char of key) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619)
@@ -58,7 +58,7 @@ function historyFor(movies, { profile, day }, ratings) {
     for (const value of Array.isArray(edits) ? edits : [edits]) {
       const rating = typeof value === 'number' ? value : value?.rating
       const when = typeof value === 'number' ? day : value?.day
-      if (!Number.isFinite(rating) || rating < 1 || rating > 5 ||
+      if (!Number.isFinite(rating) || rating < 0.5 || rating > 5 ||
           !Number.isInteger(when) || when < 0 || when > day) continue
       const prev = history.get(movie.id)
       if (prev?.custom && prev.day > when) continue
@@ -68,56 +68,17 @@ function historyFor(movies, { profile, day }, ratings) {
   return [...history.values()].sort((a, b) => b.day - a.day)
 }
 
-// Synthetic taste correlations produce co-ratings while some films intentionally
-// have fewer viewers. Generating a complete stream before slicing by date keeps
-// past events fixed as the timeline moves.
-function simulatedAudience(movies) {
-  const occurrences = new Map()
-  const catalog = [...movies].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  const films = catalog.map(({ id, genre }) => {
-    const index = occurrences.get(genre) ?? 0
-    occurrences.set(genre, index + 1)
-    const rng = random('film:' + id)
-    return { id, genre, popularity: [0.15, 0.32, 0.55, 0.76][index % 4],
-      appeal: rng() - 0.35, drift: 1.3 * (rng() - 0.5) }
-  })
-  return Array.from({ length: 160 }, (_, i) => {
-    const id = 'N' + String(i + 1).padStart(3, '0')
-    const rng = random('viewer:' + id)
-    const bias = rng() - 0.5
-    const preferences = Object.fromEntries(GENRES.map(g => [g, (rng() - 0.5) * 3.4]))
-    const ratings = []
-    for (const film of films) {
-      const pair = random(id + ':' + film.id)
-      if (pair() >= film.popularity) continue
-      // A recent cluster gives popular films enough support even at 90 days.
-      const phase = pair()
-      const day = phase < 0.32 ? Math.floor(phase / 0.32 * 540) - 540
-        : phase < 0.72 ? Math.floor((phase - 0.32) / 0.40 * 900)
-          : 900 + Math.floor((phase - 0.72) / 0.28 * 196)
-      const rating = 3.08 + bias + film.appeal + (preferences[film.genre] ?? 0)
-        + film.drift * ((day - 280) / 820) + 1.5 * (pair() - 0.5)
-      ratings.push({ id: film.id, day, rating: clipStars(Math.round(rating)) })
-    }
-    return { id, ratings }
-  })
-}
-
-// The cache contains only generated history, never any visitor's ratings.
-let cachedKey, cachedAudience
-function snapshot(movies, day) {
-  const key = JSON.stringify(movies.map(m => [m.id, m.genre]))
-  if (key !== cachedKey) {
-    cachedAudience = simulatedAudience(movies)
-    cachedKey = key
-  }
+// A row is an anonymized cohort, not an individual viewer. Cohort–film
+// observations enter the demo at their assigned day on its relative timeline.
+function snapshot(audience, day) {
   const itemRatings = new Map()
   const all = []
   const peers = []
-  for (const { id, ratings } of cachedAudience) {
+  for (const { id, ratings } of Array.isArray(audience) ? audience : []) {
     const seen = new Map()
     for (const event of ratings) {
-      if (event.day > day) continue
+      if (!Number.isFinite(event.day) || event.day > day || !Number.isFinite(event.rating) ||
+          event.rating < 1 || event.rating > 5) continue
       seen.set(event.id, event)
       if (!itemRatings.has(event.id)) itemRatings.set(event.id, [])
       itemRatings.get(event.id).push(event.rating)
@@ -202,6 +163,7 @@ function normalize(input) {
 }
 
 /**
+ * options.audience supplies the cohort rows from data/audience.json.
  * Results preserve input order. Numeric ratings apply at the current day.
  * A dated override {rating, day} or list of edits takes effect as of each date.
  * Rated films are rescored leaving out that user's own rating for that film.
@@ -209,7 +171,7 @@ function normalize(input) {
 export function recommend(movies, options = {}) {
   const settings = normalize(options)
   const history = historyFor(movies, settings, options.ratings)
-  const { peers, itemRatings, overall } = snapshot(movies, settings.day)
+  const { peers, itemRatings, overall } = snapshot(options.audience, settings.day)
   const shared = neighborhood(history, peers)
   const results = movies.map(movie => {
     const rating = history.find(e => e.movie.id === movie.id)?.rating ?? null
@@ -224,7 +186,7 @@ export function recommend(movies, options = {}) {
       if (rows.length === settings.k) break
     }
     const item = itemRatings.get(movie.id)
-    const fallback = item ? mean(item) : avg ?? overall
+    const fallback = clipStars(item ? mean(item) : avg ?? overall)
     return { movie, rating, models: scoreEvidence(rows, avg, fallback, settings) }
   })
   return { history, results, settings }

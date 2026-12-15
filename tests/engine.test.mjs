@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { recommend, scoreEvidence, GENRES, DEFAULTS } from '../engine.js'
+import { readFileSync } from 'node:fs'
+import { recommend, scoreEvidence, DEFAULTS } from '../engine.js'
 import { movies as catalog, profiles as personas } from '../catalog.js'
 
-const movies = Array.from({ length: 24 }, (_, i) => ({
-  id: 'film' + i, title: 'Film ' + i, genre: GENRES[i % GENRES.length]
-}))
+const data = JSON.parse(readFileSync(new URL('../data/audience.json', import.meta.url), 'utf8'))
+const { audience } = data
+const movies = catalog
 const profiles = ['nova', 'atlas', 'iris', 'echo']
 const close = (actual, expected, tolerance = 1e-10) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≠ ${expected}`)
@@ -73,7 +74,7 @@ test('empty evidence, numerical fallback, and one-neighbor clipping are explicit
 test('all four methods see the same positive neighbors and explain their predictions', () => {
   for (const profile of profiles) {
     for (const day of [0, 542, 1095]) {
-      const { history, results } = recommend(movies, { profile, day, k: 12 })
+      const { history, results } = recommend(movies, { audience, profile, day, k: 12 })
       assert.ok(history.every(row => row.day <= day))
       assert.ok(results.filter(row => row.rating === null).length >= 11)
       for (const { models } of results) {
@@ -96,33 +97,33 @@ test('all four methods see the same positive neighbors and explain their predict
 })
 
 test('custom ratings are local, respect cutoffs, and cannot predict themselves', () => {
-  const initial = recommend(movies, { day: 500 })
+  const initial = recommend(movies, { audience, day: 500 })
   const id = initial.results.find(r => r.rating === null).movie.id
   const ratings = { [id]: { day: 501, rating: 1 } }
-  assert.deepEqual(recommend(movies, { day: 500, ratings }), initial)
-  const { results, history } = recommend(movies, { day: 501, ratings })
+  assert.deepEqual(recommend(movies, { audience, day: 500, ratings }), initial)
+  const { results, history } = recommend(movies, { audience, day: 501, ratings })
   assert.equal(history[0].movie.id, id)
   assert.equal(history[0].custom, true)
-  const changes = recommend(movies, { day: 501, ratings: { [id]: 5 } }).results
+  const changes = recommend(movies, { audience, day: 501, ratings: { [id]: 5 } }).results
   const prediction = list => list.find(row => row.movie.id === id).models
   assert.deepEqual(prediction(changes), prediction(results))
   assert.ok(changes.some((row, i) => row.models.saatd.score !== results[i].models.saatd.score))
-  assert.deepEqual(recommend(movies, { day: 500 }), initial)
+  assert.deepEqual(recommend(movies, { audience, day: 500 }), initial)
 })
 
 test('profile changes alter rankings, and recommendation results are repeatable', () => {
-  const ranking = profile => recommend(movies, { profile }).results
+  const ranking = profile => recommend(movies, { audience, profile }).results
     .filter(r => r.rating === null)
     .sort((a, b) => b.models.saatd.score - a.models.saatd.score)
     .map(r => r.movie.id).join()
   assert.equal(new Set(profiles.map(ranking)).size, profiles.length)
-  const initial = recommend(movies)
+  const initial = recommend(movies, { audience })
   assert.deepEqual(initial.settings, DEFAULTS)
-  assert.deepEqual(initial, recommend(movies))
-  const reranked = recommend([...movies].reverse()).results.reverse()
+  assert.deepEqual(initial, recommend(movies, { audience }))
+  const reranked = recommend([...movies].reverse(), { audience }).results.reverse()
   assert.deepEqual(initial.results, reranked)
   assert.equal(new Set(initial.results.map(r => r.models.saatd.halfLife)).size, 3)
-  const revised = recommend(movies, { revised: true }).results
+  const revised = recommend(movies, { audience, revised: true }).results
   for (const [i, row] of initial.results.entries()) {
     assert.ok(revised[i].models.saatd.support >= row.models.saatd.support - 1e-10)
   }
@@ -138,28 +139,70 @@ test('empty and single-film catalogs work without a usable user vector', () => {
 })
 
 test('the demo catalog offers relevant discoveries and shows all three decision paths', () => {
+  const decisions = new Set()
   for (const { id, taste } of personas) {
-    const { results } = recommend(catalog, { profile: id })
+    const { results } = recommend(catalog, { audience, profile: id })
     const unseen = results.filter(row => row.rating === null)
     assert.ok(unseen.length >= 11)
     for (const genre of taste.split(' & ')) {
       assert.ok(unseen.some(row => row.movie.genre === genre))
     }
-    assert.deepEqual(new Set(unseen.map(row => row.models.saatd.halfLife)), new Set([90, 365, 1095]))
+    for (const row of unseen) decisions.add(row.models.saatd.halfLife)
     const ranking = key => [...unseen].sort((a, b) => b.models[key].score - a.models[key].score)
       .map(row => row.movie.id)
     assert.notDeepEqual(ranking('saatd'), ranking('knn'))
   }
+  assert.deepEqual(decisions, new Set([90, 365, 1095]))
 })
 
 test('timeline preserves edits to the same title even when entered out of order', () => {
   const id = '15'
   const edits = [{day:954,rating:4}, {day:30,rating:1}, {day:30,rating:3}, {day:602,rating:2}]
-  const at = day => recommend(catalog, { day, ratings: { [id]: edits } })
+  const at = day => recommend(catalog, { audience, day, ratings: { [id]: edits } })
     .history.find(e => e.movie.id === id && e.custom)?.rating
   assert.equal(at(29), undefined)
   assert.equal(at(30), 3)
   assert.equal(at(601), 3)
   assert.equal(at(602), 2)
   assert.equal(at(1095), 4)
+})
+
+test('the engine uses MovieLens cohort cells available by the selected day', () => {
+  assert.equal(audience.length, data.clusters)
+  assert.deepEqual(catalog.map(m => m.id), data.movies.map(m => m.id))
+  assert.ok(data.minCell >= 5)
+  const cells = new Map(audience.map(row => [row.id, new Map(row.ratings.map(e => [e.id, e]))]))
+  for (const day of [0, 365, 1095]) {
+    const { results } = recommend(movies, { audience, day })
+    assert.ok(results.some(row => !row.models.saatd.fallback))
+    for (const { movie, models } of results) {
+      for (const row of models.saatd.weights) {
+        assert.match(row.id, /^C\d+$/)
+        const cell = cells.get(row.id).get(movie.id)
+        assert.equal(row.age, day - cell.day)
+        assert.equal(row.rating, cell.rating)
+      }
+    }
+    const asOf = audience.map(c => ({ id: c.id, ratings: c.ratings.filter(r => r.day <= day) }))
+    assert.deepEqual(recommend(movies, { audience: asOf, day }).results, results)
+  }
+})
+
+test('half-star edits work, invalid scores are ignored, and predictions stay in [1, 5]', () => {
+  const ratings = Object.fromEntries(movies.map(m => [m.id, 0.5]))
+  for (const source of [undefined, [], audience]) {
+    const { history, results } = recommend(movies, { audience: source, ratings })
+    assert.equal(history.length, movies.length)
+    assert.ok(history.every(row => row.custom && row.rating === 0.5))
+    for (const { models } of results) {
+      for (const m of Object.values(models)) {
+        assert.equal(m.fallback, true)
+        assert.ok(m.score >= 1 && m.score <= 5)
+      }
+    }
+  }
+  for (const invalid of [0, 0.49, 5.5, 'bad', NaN]) {
+    const { history } = recommend(movies, { ratings: { '01': invalid } })
+    assert.ok(history.every(row => !row.custom))
+  }
 })

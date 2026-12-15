@@ -11,16 +11,16 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Invalid PO
 
 const files = new Set([
   'index.html', 'app.js', 'engine.js', 'catalog.js', 'icons.js', 'benchmark.js',
-  'style.css', 'benchmark.css', 'data/benchmark.json',
+  'style.css', 'benchmark.css', 'data/benchmark.json', 'data/audience.json', 'assets/tmdb.svg',
   'assets/classic.webp', 'assets/holiday.webp', 'assets/LUCIDE-LICENSE.txt',
   'assets/fonts/DM-LICENSE.txt', 'assets/fonts/Display-LICENSE.txt',
   'assets/fonts/DM-400Regular.woff', 'assets/fonts/DM-700Bold.woff', 'assets/fonts/Display.woff',
   ...profiles.map(p => `assets/${p.id}.webp`),
-  ...movies.map(m => `assets/films/${m.id}.webp`)
+  ...movies.flatMap(m => [`assets/films/${m.id}.webp`, `assets/posters/${m.id}.webp`])
 ])
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.webp': 'image/webp', '.woff': 'font/woff', '.txt': 'text/plain'
+  '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.txt': 'text/plain'
 }
 
 const server = createServer(async (req, res) => {

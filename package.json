@@ -1,7 +1,7 @@
 {
   "name": "tasteshift",
   "description": "Interactive time-aware movie recommendations and a MovieLens 1M research explorer",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,5 +9,5 @@
     "build": "node build.mjs",
     "start": "node server.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=20.10" }
 }

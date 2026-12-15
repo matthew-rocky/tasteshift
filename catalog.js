@@ -1,4 +1,6 @@
-// Fictional catalog. The profile histories and neighbors are generated deterministically.
+import movieData from './data/audience.json' with { type: 'json' }
+
+// These personas have fictional preferences. Film identities and community means come from MovieLens.
 export const profiles = [
   { id: 'nova', name: 'Nova', taste: 'Sci-Fi & Adventure' },
   { id: 'atlas', name: 'Atlas', taste: 'Thriller & Drama' },
@@ -6,31 +8,39 @@ export const profiles = [
   { id: 'echo', name: 'Echo', taste: 'Animation & Adventure' },
 ];
 
-export const movies = [
-  ['Red Meridian', 'Sci-Fi', 2023, 142, 'A cartographer stranded on a distant moon picks up an impossible distress call. The voice on the radio is her own.'],
-  ['After Neon', 'Sci-Fi', 2022, 118, 'A courier who delivers memories across a rain-soaked city finds a childhood she thought she had lost inside her last package.'],
-  ['The Visitors', 'Sci-Fi', 2019, 127, 'An immense ship hangs over a farming town. While the world waits for a message, a beekeeper notices a change in the hive.'],
-  ['Below the Blue', 'Sci-Fi', 2021, 106, 'At the edge of a deep-sea colony, a diver hears a whale singing the same six notes as a signal from space.'],
-  ['The Long Way Back', 'Thriller', 2018, 111, 'A red car returns to a vanished town every October. This year, a reporter is waiting at the turnoff.'],
-  ['Night Market', 'Thriller', 2020, 104, 'A missing photographer leaves twelve rolls of film behind. A detective has one night to retrace the last roll through Tokyo.'],
-  ['White Silence', 'Thriller', 2023, 116, 'A blizzard traps six guests at a mountain lodge. By morning a seventh set of footprints leads into the snow.'],
-  ['Room 407', 'Thriller', 2017, 98, 'A hotel concierge recognizes a guest who checked out under a different name twenty years ago, looking exactly the same.'],
-  ['The Last Sonata', 'Drama', 2021, 133, 'On the eve of her farewell performance, a pianist receives the unfinished final movement of a piece her sister wrote.'],
-  ['Tide Lines', 'Drama', 2016, 101, 'A fisherman returns to the coast to sell his boat and finds a young apprentice already learning its secrets.'],
-  ['One More Lap', 'Drama', 2022, 109, 'After a decade away, a former champion comes back to the track to coach the one athlete who refuses to race.'],
-  ['Paper Skies', 'Drama', 2019, 94, 'A father and daughter spend their last summer in the valley building a kite big enough to carry a letter across the river.'],
-  ['Higher Ground', 'Adventure', 2020, 128, 'A climber takes on the only peak missing from her mother’s journals, following a route that disappears halfway up the mountain.'],
-  ['The Green Archive', 'Adventure', 2023, 121, 'A botanist follows a rare orchid deep into a lost city where the gardens have outlived their keepers.'],
-  ['Island Express', 'Adventure', 2018, 102, 'Two sisters inherit a red biplane and a mail route through an archipelago that has one more island than the map shows.'],
-  ['Sea of Sand', 'Adventure', 2021, 136, 'A caravan sets out across the dunes in search of a lake that appears only once in a generation.'],
-  ['A Summer Apart', 'Romance', 2022, 110, 'Two old friends share a seaside villa for one last summer, each convinced the other has already moved on.'],
-  ['Midnight Rain', 'Romance', 2017, 103, 'A sudden downpour strands two strangers under a Paris awning. Neither has the courage to admit the rain has stopped.'],
-  ['The Spring Train', 'Romance', 2020, 112, 'An illustrator keeps missing her train every spring, just to spend ten more minutes with the florist on the platform.'],
-  ['Only This Dance', 'Romance', 2019, 107, 'On the final evening of a celebrated dance hall, two former partners try to remember the steps that brought them together.'],
-  ['Emberwood', 'Animation', 2023, 92, 'A young fox must carry the last spark of summer through a forest that has forgotten how to wake up.'],
-  ['Little Circuit', 'Animation', 2021, 97, 'A pocket-sized robot with a very big toolbox sets off to switch the lights back on in a silent city.'],
-  ['The House Above', 'Animation', 2018, 89, 'When the clouds lift a tiny cottage out to sea, its new owner learns to steer by following a family of migrating birds.'],
-  ['Moonwater', 'Animation', 2022, 95, 'A little dragon who is afraid of the dark befriends the stars reflected in a mountain lake.'],
-].map(([title, genre, year, minutes, plot], i) => ({
-  id: String(i+1).padStart(2, '0'), title, genre, year, minutes, plot
-}));
+export const audience = movieData.audience
+export const ratingsDate = 'December 15, 2026'
+
+// Keyed by MovieLens MovieID, never by title or the display position. See FILMS.md.
+const metadata = {
+  2571: {"genre":"Sci-Fi","imdbId":"tt0133093","imdb":8.7,"tmdb":603,"minutes":136,"focus":46,"plot":"A hacker follows a stranger into a world where the rules of everyday life no longer hold. A choice between two pills will decide what he sees next."},
+  1270: {"genre":"Sci-Fi","imdbId":"tt0088763","imdb":8.5,"tmdb":105,"minutes":116,"focus":68,"plot":"Marty McFly lands in 1955 and accidentally keeps his parents from falling in love. He has one week to bring them together and find a way home."},
+  589: {"genre":"Sci-Fi","imdbId":"tt0103064","imdb":8.6,"tmdb":280,"minutes":137,"focus":60,"plot":"A machine sent to protect John Connor must earn his trust before a shape-shifting pursuer finds him."},
+  2363: {"genre":"Sci-Fi","imdbId":"tt0047034","imdb":7.6,"tmdb":1678,"minutes":96,"focus":45,"plot":"Ships disappear off the coast of Japan. When a giant creature surfaces, a scientist must decide whether to reveal a discovery of his own."},
+  50: {"genre":"Thriller","imdbId":"tt0114814","imdb":8.5,"tmdb":629,"minutes":106,"focus":39,"plot":"Five men meet in a police lineup. After a disastrous job at the docks, a survivor tells an investigator how they got there."},
+  593: {"genre":"Thriller","imdbId":"tt0102926","imdb":8.6,"tmdb":274,"minutes":119,"focus":42,"plot":"An FBI trainee asks an imprisoned psychiatrist for help finding a missing woman. Each answer comes at the cost of a personal secret."},
+  608: {"genre":"Thriller","imdbId":"tt0116282","imdb":8.1,"tmdb":275,"minutes":98,"focus":80,"plot":"A car salesman hires two men to kidnap his wife. A Minnesota police chief follows the trail through a snowbound stretch of highway."},
+  2762: {"genre":"Thriller","imdbId":"tt0167404","imdb":8.2,"tmdb":745,"minutes":107,"focus":56,"plot":"A psychologist tries to help a frightened boy who claims he can see people no one else can."},
+  318: {"genre":"Drama","imdbId":"tt0111161","imdb":9.3,"tmdb":278,"minutes":142,"focus":48,"plot":"A banker serving a life sentence in a Maine prison forms a friendship with Red, a man who can get almost anything inside the walls."},
+  858: {"genre":"Drama","imdbId":"tt0068646","imdb":9.2,"tmdb":238,"minutes":175,"focus":63,"plot":"Michael Corleone has kept his distance from the family business. An attack on his father pulls him into a struggle over who will lead it."},
+  2858: {"genre":"Drama","imdbId":"tt0169547","imdb":8.3,"tmdb":14,"minutes":122,"focus":62,"plot":"A suburban father makes a series of impulsive decisions as the carefully maintained routines of his family begin to unravel."},
+  2028: {"genre":"Drama","imdbId":"tt0120815","imdb":8.6,"tmdb":857,"minutes":169,"focus":51,"plot":"After the Normandy landings, a small squad crosses France to find a paratrooper whose three brothers have died."},
+  1198: {"genre":"Adventure","imdbId":"tt0082971","imdb":8.4,"tmdb":85,"minutes":115,"focus":57,"plot":"An archaeologist races across continents to find a lost artifact before a rival expedition can take it."},
+  260: {"genre":"Adventure","imdbId":"tt0076759","imdb":8.6,"tmdb":11,"minutes":121,"focus":65,"plot":"A farm boy discovers a message hidden in a droid and sets off with an old Jedi and a smuggler to rescue a princess."},
+  480: {"genre":"Adventure","imdbId":"tt0107290","imdb":8.2,"tmdb":329,"minutes":127,"focus":78,"plot":"Two paleontologists visit an island where dinosaurs have been brought back to life. A power failure turns the private tour into a fight to get home."},
+  1197: {"genre":"Adventure","imdbId":"tt0093779","imdb":8,"tmdb":2493,"minutes":99,"focus":70,"plot":"A grandfather reads a tale of true love, a masked swordsman and a rescue mission to his skeptical grandson."},
+  1721: {"genre":"Romance","imdbId":"tt0120338","imdb":8,"tmdb":597,"minutes":194,"focus":57,"plot":"An artist and a young woman traveling first class fall in love on the maiden voyage of an ocean liner bound for New York."},
+  1265: {"genre":"Romance","imdbId":"tt0107048","imdb":8,"tmdb":137,"minutes":101,"focus":67,"plot":"A television weatherman wakes up to the same small-town celebration every morning. Everyone else gets a fresh start."},
+  912: {"genre":"Romance","imdbId":"tt0034583","imdb":8.5,"tmdb":289,"minutes":102,"focus":67,"plot":"In wartime Morocco, a café owner must decide whether to help a former love and her husband escape to America."},
+  1307: {"genre":"Romance","imdbId":"tt0098635","imdb":7.7,"tmdb":639,"minutes":96,"focus":57,"plot":"A shared drive to New York begins a friendship that keeps bringing two people back to the same question about love."},
+  1: {"genre":"Animation","imdbId":"tt0114709","imdb":8.3,"tmdb":862,"minutes":81,"focus":56,"plot":"A cowboy doll loses his place as Andy’s favorite toy to a space ranger who believes he is on a real mission."},
+  588: {"genre":"Animation","imdbId":"tt0103639","imdb":8,"tmdb":812,"minutes":91,"focus":63,"plot":"A young man finds a magic lamp and asks a genie to turn him into a prince. Keeping up the disguise proves harder than making the wish."},
+  364: {"genre":"Animation","imdbId":"tt0110357","imdb":8.5,"tmdb":8587,"minutes":89,"focus":76,"plot":"A young lion leaves home after losing his father. Years later, an old friend asks him to return to the kingdom he left behind."},
+  2355: {"genre":"Animation","imdbId":"tt0120623","imdb":7.2,"tmdb":9487,"minutes":95,"focus":53,"plot":"An inventive ant recruits a troupe of circus performers to defend his colony, convinced he has found a team of experienced heroes."},
+}
+
+export const movies = movieData.movies.map(record => {
+  const details = metadata[record.movieId]
+  if (!details || !record.genres.includes(details.genre)) throw Error('Missing film metadata for ' + record.title)
+  return { ...record, ...details }
+})

@@ -33,3 +33,22 @@ Tuned power decay had the lowest test MAE on this split. SAATD improved over fix
 The dataset remains with GroupLens. Its archive README permits research use subject to attribution and other conditions. Separate permission is required for redistribution and prior permission is required for commercial or revenue-bearing use. See the original terms for details. No endorsement by GroupLens or the University of Minnesota is implied.
 
 F. Maxwell Harper and Joseph A. Konstan (2015). [The MovieLens Datasets: History and Context](https://doi.org/10.1145/2827872). *ACM Transactions on Interactive Intelligent Systems*, 5(4), Article 19.
+
+## Interactive audience
+
+[The browser's audience](../data/audience.json) uses 51,795 ratings for the 24 catalog films from 5,914 MovieLens 1M viewers. Each film's count and mean include **all** original ratings for that title. The film keys, original movie IDs, titles, years and genre tags come from the MovieLens catalog. English articles are moved to the beginning of display titles.
+
+Run this check with the same original archive and environment as above. Use `--out` with a new path to regenerate the file.
+
+```sh
+python research/audience.py /path/to/ml-1m.zip --check data/audience.json
+```
+
+The audience generator uses an eight-band chronological grouping and balanced principal-component splits to produce cohorts whose members have related rating patterns.
+
+1. Order viewers by the mean submission time of their selected ratings. Divide the result into eight equally sized bands, subject to integer rounding.
+2. Center each viewer's ratings by their own mean on the 24-title subset and fill missing positions with zero. In each band, project onto its first principal component and split at the median rank. Repeat inside each new group for a total of four levels, giving 128 groups of 46–47 people.
+3. For every group and title, keep the group's mean star rating only if five or more members rated the film. The export has 2,812 usable cohort-film pairs. The browser treats each retained mean as one observation. All cohort IDs are local labels. No individual histories, viewer IDs or raw timestamps are included.
+4. Order the retained observations by their mean submission times. The earliest quarter initializes day 0. The remaining ranks map linearly to relative demo days through 1,095. This spreads dense bursts of activity across the slider while keeping chronological order and ties.
+
+The interactive timeline illustrates changing weight and support for fictional profiles. Its clock does not represent calendar days in the original study. Cohorts are formed using the entire period before playback, so this is a retrospective simulation. The browser's neighbors represent groups of people. These predictions differ from the user-level, strictly chronological benchmark above. The aggregate film means are for reference and cannot be used to evaluate held-out predictions.
