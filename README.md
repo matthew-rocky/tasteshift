@@ -4,7 +4,7 @@ How much should a movie rating from three years ago matter today? TasteShift let
 
 The interactive cinema adapts M3CK’s dark palette, gold accents, profile picker and classic and holiday themes. Explore 24 real MovieLens titles through four fictional profiles. Every poster opens a research panel with ratings and an explanation of the recommendation. No movies are hosted or played.
 
-**[Read the research report (PDF, 8 pages)](Report.pdf)** · Matthew Rocky and Keagan Jenson, University of Ottawa
+**[Read the research report (PDF, 9 pages)](Report.pdf)** · Matthew Rocky and Keagan Jenson, University of Ottawa
 
 ## What the ratings mean
 
