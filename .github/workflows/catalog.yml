@@ -7,7 +7,8 @@ on:
     branches: [catalog-refresh]
     paths: ['scripts/**', '.github/workflows/catalog.yml']
 permissions:
-  contents: read
+  contents: write
+  pages: write
 concurrency:
   group: catalog-${{ github.ref }}
   cancel-in-progress: true
@@ -17,32 +18,47 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Verify dataset downloads
+      - name: Select theatrical releases and refresh TMDB metadata
         run: |
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
-          echo 'Checking TMDB metadata'
-          unzip -l "$RUNNER_TEMP/tmdb.zip" | head
-          echo 'Reading official public ratings and checking against GroupLens checksums'
-          curl -fLsS --retry 2 -o "$RUNNER_TEMP/ml-32m.zip" https://files.grouplens.org/datasets/movielens/ml-32m.zip || curl -fsS --retry 2 -o "$RUNNER_TEMP/ml-32m.zip" http://files.grouplens.org/datasets/movielens/ml-32m.zip
-          python - <<'PY'
-          import os, zipfile
-          for data in ('tmdb', 'ml-32m'):
-              with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/' + data + '.zip') as archive:
-                  if data=='ml-32m':
-                      import hashlib
-                      for name,checksum in [('ratings','cf12b74f9ad4b94a011f079e26d4270a'),('links','ad869262aecdd02861931a52fe78e7c8')]:
-                          with archive.open('ml-32m/'+name+'.csv') as f:
-                              print(name,hashlib.file_digest(f,'md5').hexdigest())
-                  print(archive.namelist()[:10])
-                  with archive.open(next(f for f in archive.namelist() if f.endswith('.csv'))) as source:
-                      print(source.readline()[:1000])
-          PY
-      - name: Test rating aggregation
+          python scripts/catalog.py "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
+      - name: Build the frozen 32M core if missing
+        if: hashFiles('data/cohorts.json') == ''
         run: |
+          mkdir "$RUNNER_TEMP/ml-32m"
+          (
+            cd "$RUNNER_TEMP"
+            for file in links ratings; do
+              curl -fLsS --retry 3 "https://huggingface.co/datasets/hazemessam/ml-32m/resolve/42dc8193d723e5de13316f4b663ee5024d87f573/$file.csv" -o "ml-32m/$file.csv"
+            done
+            echo '8f033867bcb4e6be8792b21468b4fa6e  ml-32m/links.csv' | md5sum --check
+            echo 'cf12b74f9ad4b94a011f079e26d4270a  ml-32m/ratings.csv' | md5sum --check
+            zip -0 ml-32m.zip ml-32m/*.csv
+          )
           pip install numpy pandas scipy
           python -m unittest discover -s scripts
+          python scripts/cohorts.py "$RUNNER_TEMP/ml-32m.zip" "$RUNNER_TEMP/ids.json" data/cohorts.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify the app before saving
+        run: |
+          npm test
+          npm run build
+      - name: Store only public summaries and film metadata
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/catalog.json data/cohorts.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh TasteShift film catalog'
+            git push
+          fi
+      - name: Rebuild the static site from the default branch
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
