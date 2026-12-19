@@ -1,0 +1,40 @@
+name: Refresh film catalog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 9 * * 2'
+  push:
+    branches: [catalog-refresh]
+    paths: ['scripts/**', '.github/workflows/catalog.yml']
+permissions:
+  contents: read
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify dataset downloads
+        run: |
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/ml-32m.zip" https://files.grouplens.org/datasets/movielens/ml-32m.zip
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
+          python - <<'PY'
+          import os, zipfile
+          for data in ('ml-32m', 'tmdb'):
+              with zipfile.ZipFile(os.environ['RUNNER_TEMP'] + '/' + data + '.zip') as archive:
+                  print(archive.namelist()[:10])
+                  with archive.open(next(f for f in archive.namelist() if f.endswith('.csv'))) as source:
+                      print(source.readline()[:1000])
+          PY
+      - name: Test rating aggregation
+        run: |
+          pip install numpy pandas scipy
+          python -m unittest discover -s scripts
