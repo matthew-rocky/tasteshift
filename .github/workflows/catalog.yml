@@ -21,34 +21,38 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Select theatrical releases and refresh TMDB metadata
-        run: |
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/films.zip" https://api.kaggle.com/v1/datasets/download/alanvourch/tmdb-movies-daily-updates
-          python scripts/catalog.py "$RUNNER_TEMP/films.zip" "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
-      - name: Resolve missing TMDB stills
-        env:
-          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
-        run: python scripts/backdrops.py
-      - name: Build the frozen 32M core if missing
-        if: hashFiles('data/cohorts.json') == ''
-        run: |
-          mkdir "$RUNNER_TEMP/ml-32m"
-          (
-            cd "$RUNNER_TEMP"
-            for file in links ratings; do
-              curl -fLsS --retry 3 "https://huggingface.co/datasets/hazemessam/ml-32m/resolve/42dc8193d723e5de13316f4b663ee5024d87f573/$file.csv" -o "ml-32m/$file.csv"
-            done
-            echo '8f033867bcb4e6be8792b21468b4fa6e  ml-32m/links.csv' | md5sum --check
-            echo 'cf12b74f9ad4b94a011f079e26d4270a  ml-32m/ratings.csv' | md5sum --check
-            zip -0 ml-32m.zip ml-32m/*.csv
-          )
-          pip install numpy pandas scipy
-          python -m unittest discover -s scripts
-          python scripts/cohorts.py "$RUNNER_TEMP/ml-32m.zip" "$RUNNER_TEMP/ids.json" data/cohorts.json
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Check prominent movies against the widescreen preview
+        run: |
+          node --input-type=module <<'JS' > "$RUNNER_TEMP/featured.json"
+          import {movies,profiles,audience} from './cinema.js'
+          import {recommend} from './engine.js'
+          import {discover} from './discovery.js'
+          const ids=new Set([1286656,1300968,1765072,1160164,1170608])
+          for(const p of profiles){
+            const {history,results,settings}=recommend(movies,{audience,profile:p.id})
+            const shelves=discover(results,history,'saatd',settings.day)
+            for(const name of ['featured','picks','trending','releases','related']){
+              for(const r of shelves[name].slice(0,5)) if(r.movie.year>=2024) ids.add(r.movie.tmdb)
+            }
+          }
+          console.log(JSON.stringify([...ids]))
+          JS
+          PYTHONPATH=scripts python - <<'PY'
+          from backdrops import *
+          dest = Path('data/catalog.json')
+          data = json.loads(dest.read_text(encoding='utf8'))
+          featured = json.loads(Path(os.environ['RUNNER_TEMP']+'/featured.json').read_text())
+          check = [m for m in data['movies'] if m['tmdb'] in featured]
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              for m, path in zip(check,pool.map(public_still,check)):
+                  if path:
+                      m['backdrop'] = path
+          print('Coverage',len(check),'prominent stills checked')
+          dest.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))+'\n',encoding='utf8')
+          PY
       - name: Verify the app before saving
         run: |
           npm test
