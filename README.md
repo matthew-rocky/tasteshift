@@ -1,6 +1,6 @@
 # TasteShift
 
-[Open the cinema](https://matthew-rocky.github.io/tasteshift/) · [Research report](Report.pdf) · Matthew Rocky and Keagan Jenson, University of Ottawa
+[Open the cinema](https://matthew-rocky.github.io/tasteshift/) · [Research report](Time-Aware%20Collaborative%20Filtering.pdf) · Matthew Rocky and Keagan Jenson, University of Ottawa
 
 TasteShift lets you explore how recommendations change when your taste shifts. Pick one of four fictional profiles, rate a film, then use the timeline to compare your picks on different dates. There is no video playback or account requirement.
 
