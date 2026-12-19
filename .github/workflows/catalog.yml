@@ -24,9 +24,17 @@ jobs:
       - name: Select theatrical releases and refresh TMDB metadata
         run: |
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
+          python - <<'PY'
+          import os,csv,zipfile,io
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/tmdb.zip') as z:
+            rows=csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]),encoding='utf-8-sig'))
+            for _ in range(3):
+              row=next(rows)
+              print('Example', {k:row[k] for k in 'id title vote_average vote_count status release_date runtime adult genres backdrop_path poster_path popularity'.split()})
+          PY
           python scripts/catalog.py "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
       - name: Build the frozen 32M core if missing
-        if: hashFiles('data/cohorts.json') == ''
+        if: always() && hashFiles('data/cohorts.json') == ''
         run: |
           mkdir "$RUNNER_TEMP/ml-32m"
           (
