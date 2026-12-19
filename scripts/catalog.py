@@ -38,7 +38,7 @@ def read_movie(r, today, keep):
         return
     tid = int(r['id'])
     title = clean(r['title'])
-    anchor = tid in keep or title.lower() in PINNED
+    anchor = tid in keep or tid==1160164 or title.lower() in PINNED
     votes = int(float(r['vote_count']))
     if not anchor and (votes < (150 if release < '2024' else 12) or len(title) > 95):
         return
@@ -102,6 +102,7 @@ def select(archive, stills, today, keep, old):
         add([m for m in before if m['release'] >= '2019'][:180])
         add([m for m in before if m['release'] < '1980'][:65])
         add([m for m in before if m['tmdb'] in keep or m['title'].lower() in PINNED])
+    add([m for m in by_votes if m['tmdb']==1160164 or m['title'].lower().startswith('taylor swift | the eras tour')])
     add([m for m in modern if m['title'].lower() in PINNED])
     add(modern[:280])
     add(sorted(modern, key=lambda m: -m['popularity'])[:180])

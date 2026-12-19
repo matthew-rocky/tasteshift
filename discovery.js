@@ -52,8 +52,9 @@ export function discover(ranked, history, model, day) {
     const quality = (m.tmdbScore || 2 * m.mean || 6.5) - 6.5
     const prediction = r.models[model].score
     const reach = Math.log1p(Math.max(0, popularity)) * 0.1 + Math.log1p(votes) * 0.07
-    const score = prediction + 0.09 * quality + 0.12 * reach
     const filmYear = Number(m.year || m.release.slice(0, 4))
+    const score = prediction + 0.09 * quality + 0.12 * reach + 0.36 * affinity
+      + 0.23 * Math.exp(-Math.max(0,year-filmYear)/8)
     const modern = filmYear >= year - 2
     const hero = prediction + 1.7 * affinity + 0.7 * quality + reach
       + (genres.some(g => visualGenres.has(g)) ? 0.22 : 0)
@@ -78,7 +79,9 @@ export function discover(ranked, history, model, day) {
 
   const best = [...pool].sort(descending(x => x.score))
   const newPicks = shelf(best.filter(x => x.modern && x.r.content), 6)
-  const established = shelf(best.filter(x => !x.r.models[model].fallback), 6)
+  const collaborative = best.filter(x => !x.r.models[model].fallback)
+  const newer = collaborative.filter(x => x.year >= year-16)
+  const established = shelf(newer.length>=12 ? newer : collaborative, 6)
   const picks = []
   for (let i = 0; i < Math.max(newPicks.length, established.length); i++) {
     if (newPicks[i]) picks.push(newPicks[i])

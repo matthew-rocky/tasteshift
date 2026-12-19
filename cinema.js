@@ -15,14 +15,22 @@ const idFor = tmdb => originals.includes(tmdb) ?
   String(originals.indexOf(tmdb)+1).padStart(2,'0') : 't'+tmdb
 const seedGenres = ['Animation','Sci-Fi','Romance','Adventure','Thriller','Drama']
 export const movies = selection.movies.map(m => {
-  const [movieId=null, mean=null, count=0] = core.movies[m.tmdb] || []
+  // The TMDB snapshot lists Hamilton's theatrical reissue. The recorded
+  // production first streamed on Disney+ on 2020-07-03.
+  const release = m.tmdb===556574 ? '2020-07-03' : m.release
+  const evidence = release<='2023-10-12' ? core.movies[m.tmdb] : null
+  const [movieId=null, mean=null, count=0] = evidence || []
   const genre = seedGenres.find(g=>m.genres.includes(g)) || m.genres[0]
+  // Use the widescreen hero from TMDB for Project Hail Mary.
+  const backdrop = m.tmdb===687163 ? '/2I1OFQJ0L9T0dpU6FobKFWV2PxX.jpg' : m.backdrop
   return {...m, id:idFor(m.tmdb), local:originals.includes(m.tmdb),
-    year:Number(m.release.slice(0,4)), genre, movieId, mean, count, focus:50}
+    release, backdrop, year:Number(release.slice(0,4)), genre, movieId, mean, count, focus:50}
 })
+const linked = new Set(movies.filter(m=>m.count).map(m=>m.tmdb))
 export const audience = core.groups.map((cells,i) => {
   const ratings = []
   for (let j=0;j<cells.length;j+=3) {
+    if (!linked.has(cells[j])) continue
     ratings.push({id:idFor(cells[j]), day:cells[j+1], rating:cells[j+2]/100})
   }
   return {id:'G'+String(i+1).padStart(2,'0'), ratings}

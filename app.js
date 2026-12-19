@@ -52,7 +52,11 @@ const runtime = m => `${Math.floor(m/60)}h ${m%60}m`
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const remote = (path, size) => 'https://image.tmdb.org/t/p/' + size + path
-const film = (m, size='w780') => m.local ? art('films/'+m.id) : m.backdrop ? remote(m.backdrop,size) : cover(m)
+const film = (m, size='w780') => {
+  if(m.local) return art('films/'+m.id)
+  if(m.backdrop) return remote(m.backdrop,size)
+  return m.imdbId ? `https://images.metahub.space/background/${size==='w1280'?'large':'medium'}/${m.imdbId}/img` : cover(m)
+}
 const cover = m => m.local ? art('posters/'+m.id) : remote(m.poster,'w500')
 const photo = (m,cls='',loading='lazy') => `<img class="${cls}" src="${film(m,loading==='eager'?'w1280':'w780')}" data-alternate="${cover(m)}" style="--focal:${m.focus}%" alt="" loading="${loading}" decoding="async" ${cls==='backdrop'?'fetchpriority="high"':''} draggable="false">`
 const poster = (m, loading='lazy') => `<img class="poster" loading="${loading}" src="${cover(m)}" data-alternate="${film(m)}" width="500" height="750" alt="" draggable="false">`
@@ -234,7 +238,7 @@ function foot() {
       <p>MovieLens averages use <a href="https://grouplens.org/datasets/movielens/32m/" target="_blank" rel="noopener noreferrer">MovieLens 32M</a> ratings through October 2023, doubled for display. The demo uses ${audience.length} groups of viewers and four fictional profiles on a simulated timeline. The Research tab retains the original MovieLens 1M study.</p>
       <p>Harper and Konstan (2015), The MovieLens Datasets. <a href="https://files.grouplens.org/datasets/movielens/ml-32m-README.html" target="_blank" rel="noopener noreferrer">GroupLens usage conditions</a> apply to all 32M summaries.</p>
       <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img src="${art('tmdb')}" alt="TMDB" width="95"></a>
-      <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Posters and stills belong to their respective owners.</p>
+      <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Additional TMDB image paths via PosterFlix. If a still is missing, the app tries MetaHub. Posters and stills belong to their respective owners.</p>
     </details></footer>`
 }
 function savedPage() {

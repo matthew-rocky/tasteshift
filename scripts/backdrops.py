@@ -43,6 +43,22 @@ def lookup(m):
         time.sleep(.35)
 
 
+def public_still(m):
+    # Resolve ambiguous names through the film's own TMDB page and use only
+    # its public widescreen preview. Never treat a poster as a landscape.
+    try:
+        url = 'https://www.themoviedb.org/movie/' + str(m['tmdb'])
+        with urlopen(url, timeout=8) as response:
+            page = response.read(250000).decode('utf8','ignore')
+        match = re.search(r'https://media\.themoviedb\.org/t/p/w1920_and_h800_multi_faces(/[-\w]+\.jpg)',page)
+        if match and ART.fullmatch(match[1]):
+            return match[1]
+    except OSError:
+        pass
+    finally:
+        time.sleep(.45)
+
+
 if __name__ == '__main__':
     dest = Path('data/catalog.json')
     data = json.loads(dest.read_text(encoding='utf8'))
@@ -55,4 +71,7 @@ if __name__ == '__main__':
                 m['backdrop'] = path
                 added += 1
     print('Coverage', added, 'additional TMDB backdrops for', len(missing), 'movies')
+    for m in [m for m in missing if not m['backdrop']][:25]:
+        m['backdrop'] = public_still(m) or ''
+    print('Coverage',sum(bool(m['backdrop']) for m in data['movies']),'total widescreen stills')
     dest.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))+'\n',encoding='utf8')
