@@ -32,7 +32,9 @@ def lookup(m):
         images = result['images']['backdrops']
         if isinstance(images, dict):
             # Prefer title-free backdrops on top of the hero's own typography.
-            labels = ['null','none','No Language','No language','xx','und','en']
+            labels = [k for k in images if k.lower().replace('_',' ') in
+                      ('null','none','no language','xx','und','unknown','n/a','without text','no text','neutral','')]
+            labels.append('en')
             images = [v for k in dict.fromkeys(labels+list(images)) for v in images.get(k,[])]
         for url in images:
             if isinstance(url,str) and url.startswith(PREFIX) and ART.fullmatch(url[len(PREFIX):]):

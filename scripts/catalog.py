@@ -113,7 +113,9 @@ def select(archive, stills, today, keep, old):
     movies = list(chosen.values())
     carried = {m['tmdb']:m['backdrop'] for m in old if m['backdrop']}
     for m in movies:
-        if not m['backdrop'] and m['tmdb'] in carried:
+        # Keep the reviewed widescreen version when the bulk export still
+        # points at pre-release promotional art.
+        if m['tmdb'] in carried:
             m['backdrop'] = carried[m['tmdb']]
     if len(movies) < 1400 or not keep.issubset(chosen):
         raise ValueError(f'Missing films {sorted(keep-set(chosen))} or catalog too small')

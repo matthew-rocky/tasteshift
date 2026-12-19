@@ -592,6 +592,7 @@ document.addEventListener('input',e=>{
     styleRange(el)
     calculate();heroIndex=0
     $('#snapshot').innerHTML=snapshotView()
+    $('.page-foot').outerHTML=foot()
   }
   if(el.dataset.setting){
     options[el.dataset.setting]=Number(el.value)
