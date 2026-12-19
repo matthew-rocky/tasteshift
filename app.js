@@ -1,6 +1,6 @@
-import { profiles, movies, audience, updated } from './cinema.js'
-import { discover } from './discovery.js'
-import { recommend, DEFAULTS, GENRES } from './engine.js'
+import { profiles, movies, audience, updated } from './cinema.js?v=3'
+import { discover } from './discovery.js?v=3'
+import { recommend, DEFAULTS, GENRES } from './engine.js?v=3'
 import { icon } from './icons.js'
 import { mountBenchmark } from './benchmark.js'
 

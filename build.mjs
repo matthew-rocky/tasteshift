@@ -14,10 +14,10 @@ art.tmdb = inline('assets/tmdb.svg','image/svg+xml')
 // named imports; fail explicitly if dependencies change shape.
 const imports = new Set(['cinema.js', 'discovery.js', 'engine.js', 'icons.js', 'benchmark.js'])
 const script = text('app.js')
-  .replace(/^import \{([\w, ]+)\} from ['"]\.\/([\w.-]+)['"];?\r?$/gm, (_, names, path) => {
+  .replace(/^import \{([\w, ]+)\} from ['"]\.\/([\w.-]+)(?:\?v=\d+)?['"];?\r?$/gm, (_, names, path) => {
     if (!imports.delete(path)) throw Error('Unexpected import: ' + path)
     const body = text(path)
-      .replace(/^import (selection|core) from '\.\/data\/(catalog|cohorts)\.json'.*$/gm,
+      .replace(/^import (selection|core) from '\.\/data\/(catalog|cohorts)\.json(?:\?v=\d+)?'.*$/gm,
         (_, key, file) => 'const '+key+' = '+text('data/'+file+'.json'))
       .replace(/^export (?=(const|function) )/gm, '')
     if (/^(import|export)\b/m.test(body)) throw Error('Unsupported module syntax: ' + path)
@@ -39,9 +39,9 @@ if (/@import\b|url\(\s*['"]?(?!['"]?data:)/i.test(css)) throw Error('Unresolved 
 const licenses = ['assets/LUCIDE-LICENSE.txt', 'assets/fonts/DM-LICENSE.txt', 'assets/fonts/Display-LICENSE.txt']
   .map(path => path + '\n' + text(path)).join('\n\n')
 const html = text('index.html')
-  .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}\n</style>`)
+  .replace(/<link rel="stylesheet" href="style\.css(?:\?v=\d+)?">/, () => `<style>\n${css}\n</style>`)
   .replace('<link rel="stylesheet" href="benchmark.css">', '')
-  .replace('<script type="module" src="./app.js"></script>', () =>
+  .replace(/<script type="module" src="\.\/app\.js(?:\?v=\d+)?"><\/script>/, () =>
     `<script type="text/plain" id="third-party-licenses">${licenses}</script>\n` +
     `<script type="module">\n${script.replace(/<\/script/gi, '<\\/script')}\n</script>`)
 if (!html.includes('<style>') || !html.includes('id="third-party-licenses"') ||

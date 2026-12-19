@@ -1,4 +1,4 @@
-import selection from './data/catalog.json' with { type: 'json' }
+import selection from './data/catalog.json?v=3' with { type: 'json' }
 import core from './data/cohorts.json' with { type: 'json' }
 
 export const profiles = [
