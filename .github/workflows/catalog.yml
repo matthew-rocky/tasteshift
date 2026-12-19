@@ -25,16 +25,37 @@ jobs:
         run: |
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
           python - <<'PY'
-          import os,csv,zipfile,io
+          import os,csv,zipfile,io,collections,sys
+          sys.path.insert(0,'scripts')
+          from catalog import read_movie
           with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/tmdb.zip') as z:
             rows=csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]),encoding='utf-8-sig'))
-            for _ in range(3):
-              row=next(rows)
-              print('Example', {k:row[k] for k in 'id title vote_average vote_count status release_date runtime adult genres backdrop_path poster_path popularity'.split()})
+            cnt=collections.Counter()
+            for i,row in enumerate(rows):
+              yr=row['release_date'][:4]
+              if yr>='2024' and yr<='2026':
+                cnt[yr]+=1
+                if row['title'] in ('Project Hail Mary','I Play Rocky','You Can See Everything','Dune: Part Two','Inside Out 2') or cnt[yr]<=1: print('Example', {k:row[k] for k in 'id title vote_average vote_count status release_date runtime adult genres backdrop_path poster_path popularity'.split()})
+              try:
+                if read_movie(row,'2026-12-19',set()): cnt['selected '+(yr if yr>='2024' else 'before')]+=1
+              except Exception as e: cnt[str(e)[:15]]+=1
+            print('Summary',cnt.most_common(15))
           PY
           python scripts/catalog.py "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
+      - name: Inspect secondary TMDB data source
+        if: failure()
+        run: |
+          curl -fLsS --retry 2 -o "$RUNNER_TEMP/new.zip" https://api.kaggle.com/v1/datasets/download/alanvourch/tmdb-movies-daily-updates
+          python - <<'PY'
+          import os,zipfile
+          with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/new.zip') as z:
+            print('Summary',z.namelist()[:10])
+            for name in z.namelist()[:5]:
+              if name.endswith('.csv'):
+                print('Example',z.open(name).readline()[:600])
+          PY
       - name: Build the frozen 32M core if missing
-        if: always() && hashFiles('data/cohorts.json') == ''
+        if: hashFiles('data/cohorts.json') == ''
         run: |
           mkdir "$RUNNER_TEMP/ml-32m"
           (
