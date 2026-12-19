@@ -25,15 +25,11 @@ jobs:
         run: |
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/films.zip" https://api.kaggle.com/v1/datasets/download/alanvourch/tmdb-movies-daily-updates
-          python - <<'PY'
-          import os,csv,zipfile,io
-          with zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/films.zip') as z:
-            rows=csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]),encoding='utf-8-sig'))
-            for _ in range(2):
-              row=next(rows)
-              print('Example', {k:row[k][:100] for k in 'id title vote_average vote_count status release_date runtime genres poster_path popularity imdb_rating cast'.split()})
-          PY
           python scripts/catalog.py "$RUNNER_TEMP/films.zip" "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
+      - name: Resolve missing TMDB stills
+        env:
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+        run: python scripts/backdrops.py
       - name: Build the frozen 32M core if missing
         if: hashFiles('data/cohorts.json') == ''
         run: |

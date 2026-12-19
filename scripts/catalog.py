@@ -34,7 +34,7 @@ def read_movie(r, today, keep):
     release = r['release_date']
     if not release or release > today or len(release) != 10:
         return
-    if not ART.fullmatch(r['poster_path']) :
+    if not ART.fullmatch(r['poster_path']):
         return
     tid = int(r['id'])
     title = clean(r['title'])
@@ -110,6 +110,10 @@ def select(archive, stills, today, keep, old):
     add(sorted([m for m in modern if m['votes'] >= 25 and m['tmdbScore'] >= 5.5],
                key=lambda m: m['release'], reverse=True)[:70])
     movies = list(chosen.values())
+    carried = {m['tmdb']:m['backdrop'] for m in old if m['backdrop']}
+    for m in movies:
+        if not m['backdrop'] and m['tmdb'] in carried:
+            m['backdrop'] = carried[m['tmdb']]
     if len(movies) < 1400 or not keep.issubset(chosen):
         raise ValueError(f'Missing films {sorted(keep-set(chosen))} or catalog too small')
     print('Coverage',sum(bool(m['backdrop']) for m in movies),'backdrops',sum(m['release']>='2026' for m in movies),'2026 films',sum(bool(m['imdb']) for m in movies),'IMDb scores')
