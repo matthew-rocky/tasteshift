@@ -1,48 +1,51 @@
 # TasteShift
 
-How much should a movie rating from three years ago matter today? TasteShift lets you change the age of the evidence behind a recommendation and see which movies move up the list.
+[Open the cinema](https://matthew-rocky.github.io/tasteshift/) · [Research report](Report.pdf) · Matthew Rocky and Keagan Jenson, University of Ottawa
 
-The interactive cinema adapts M3CK’s dark palette, gold accents, profile picker and classic and holiday themes. Explore 24 real MovieLens titles through four fictional profiles. Every poster opens a research panel with ratings and an explanation of the recommendation. No movies are hosted or played.
+TasteShift lets you explore how recommendations change when your taste shifts. Pick one of four fictional profiles, rate a film, then use the timeline to compare your picks on different dates. There is no video playback or account requirement.
 
-**[Read the research report (PDF, 9 pages)](Report.pdf)** · Matthew Rocky and Keagan Jenson, University of Ottawa
+## Explore the demo
 
-## What the ratings mean
+1. Open **Nova** and choose **Why this pick?** on a recent release. The explanation shows which previously liked title shares its genres, when there is a positive match.
+2. Search for **Interstellar** and open **Model lab**. Compare the four predictions and expand the contribution table to see the age and weight of each group.
+3. Set **Timeline** to an earlier date. Movies released after the selected date disappear. Your previous edits and the profile’s simulated history determine the recommendations.
+4. Use **Browse all movies** to filter by genre or sort by year, popularity, predicted rating or title. Saved films and personal ratings stay in this browser under `tasteshift:movielens:v2`. Original film IDs are preserved.
 
-| Label | Source | Changes when you rate a film? |
-| --- | --- | --- |
-| IMDb | Published IMDb score recorded December 15, 2026. Follow the link in the panel for the current score. | No |
-| MovieLens | Mean of all MovieLens 1M ratings for that title, doubled from the original five-star scale and rounded to one decimal | No |
-| Your rating | Your own 1–10 score in the current profile and timeline | Yes |
-| Predictions | Four models comparing the selected profile with groups of similar MovieLens viewers | Other films update. The model excludes the selected film’s own rating when predicting it. |
+## Where a score comes from
 
-For example, *The Matrix* has 2,590 ratings in MovieLens 1M. Their mean of 4.31583 stars displays as 8.6/10. The interactive models use grouped rating histories. IMDb scores and the overall MovieLens means are display references only. The **Research** tab retains the original user-level MovieLens 1M experiment and its five-star units.
+| Label | Interpretation |
+| --- | --- |
+| IMDb and TMDB | Public averages from the catalog snapshot. The IMDb link opens current ratings. |
+| MovieLens | The MovieLens 32M title mean, doubled for a ten-point display. Only titles with at least five ratings and a release date within the observation window qualify. |
+| Collaborative prediction | Similar viewer groups supply ratings to the four models. The selected film’s own profile rating is excluded. |
+| Content match | With no usable viewer group, genre overlap with liked and disliked movies determines a shared estimate. The influence of each rating halves every year. The TMDB average contributes at most half a point on the ten-point display. |
+| Your rating | Your 1–10 rating at the selected date. Undo removes the latest visible edit. |
 
-## Try it locally
+The [ranking engine](engine.js) uses cosine similarity on mean-centered ratings. The [homepage](discovery.js) also considers the release year, interest in similar genres, popularity and variety. Top picks mix new content matches with collaborative predictions. Trending now reflects the latest TMDB popularity snapshot and excludes already featured movies. Switching the collaborative model leaves content estimates unchanged.
 
-Use Node.js 20.10 or later and a modern browser. The web app has no package dependencies.
+The demo uses 64 viewer groups derived from a selected subset of [MovieLens 32M](https://grouplens.org/datasets/movielens/32m/). The source ratings end on October 12, 2023. [The aggregation script](scripts/cohorts.py) divides viewers into four time bands and splits each band by centered rating preferences. Only group averages supported by five or more viewers are exported. Group dates are spread across a simulated timeline that starts in January 2024. The simulation uses the full sample and does not evaluate future prediction accuracy.
+
+## Run and refresh
+
+Use Node.js 22.12 or newer. No runtime packages are required.
 
 ```sh
 npm start
+npm test
+npm run build
 ```
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Run `npm test` for the scoring and timeline tests.
+Open [the local preview](http://127.0.0.1:4173). The single-file build in `dist/index.html` embeds the catalog, viewer groups, benchmark, fonts and original artwork. Expanded artwork loads online. GitHub Pages serves the source modules directly.
 
-1. Pick **Nova** and open **Why this pick?** on *Raiders of the Lost Ark*. Compare the four predictions, then choose a score from 1 to 10. Return to **Browse movies** to see your rating on the poster.
-2. Drag the **Timeline** back to 2024. The dates represent a simulated clock for exploring relative age. Edits to the same movie can coexist on different dates.
-3. Open **Model lab** and adjust the maximum number of groups or the support target. Expand the contribution table to trace the predicted score back to each group.
-4. In **Research**, compare users with sparse and extensive histories. Switch between 90, 365 and 1,095 days for the *Godzilla* (1954) case to see why the adaptive model chose 365 days.
+[GitHub Actions](.github/workflows/catalog.yml) refreshes the catalog each Tuesday at 09:27 UTC and supports manual runs. The job selects recent, widely rated and popular releases, preserves previous IDs, checks the tests and build, then publishes the data. The core stays fixed across refreshes. No credentials are needed in the browser.
 
-## Build the offline demo
+The movie metadata, cast, IMDb ratings, poster paths and popularity come from [Alan Vourc’h’s daily TMDB export](https://www.kaggle.com/datasets/alanvourch/tmdb-movies-daily-updates). [Asaniczka’s TMDB export](https://www.kaggle.com/datasets/asaniczka/tmdb-movies-dataset-2023-930k-movies) supplies additional still paths under [ODC-By](https://opendatacommons.org/licenses/by/1-0/). Missing stills are matched by TMDB ID using an optional server-side `TMDB_READ_TOKEN`, the [PosterFlix](https://posterflix.vercel.app/) index or the public TMDB preview. Where stills are unavailable, the viewer tries MetaHub and then the poster. Hamilton uses its [original Disney+ release](https://thewaltdisneycompany.com/news/hamilton-film-coming-exclusively-to-disney-beginning-july-3/).
 
-Run `npm run build`. The output is a self-contained `dist/index.html` with the JavaScript, styles, fonts, artwork and benchmark summary embedded. Open it directly in a browser, or publish the contents of `dist/` on a static host. It works from a subdirectory such as `/tasteshift/`. Link to `#research` to open the benchmark directly.
+[MovieLens usage conditions](https://files.grouplens.org/datasets/movielens/ml-32m-README.html) apply to the 32M data and transformed summaries, including the attribution and noncommercial research conditions. F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872). The workflow verifies both input files against the GroupLens checksums before processing the mirror. No individual viewer history is published.
 
-Visitors need no accounts, API keys or media server. Ratings, saved titles and the theme stay in the current browser under `tasteshift:movielens:v2`. This separate key prevents the earlier fictional catalog’s ratings from appearing on unrelated real films. All four demo profiles are accessible to anyone using that browser. The app works in memory if browser storage is unavailable. It contains no household records, private photos, streaming files or individual MovieLens histories.
+## Original MovieLens 1M benchmark
 
-## How it works
-
-[The browser engine](engine.js) ranks unseen films using 128 viewer groups derived from 51,795 MovieLens ratings by 5,914 people. Each group contributes a mean for a film only when at least five members rated it. Group timestamps are ordered and spread over the simulated timeline. The group construction uses the full period, so this interactive replay is illustrative and unsuitable for evaluating future predictions.
-
-The browser uses cosine similarity on mean-centered ratings to select neighboring groups, then applies one of four weighting rules to the same evidence. Personal ratings are halved internally. The models retain the study's 1–5 prediction bounds, displayed as 2–10.
+The **Research** tab and report preserve the original chronological experiment. The 24-title demo remains as a regression fixture in `catalog.js` and `data/audience.json`. The live catalog loads through `cinema.js`.
 
 | Model | How it weights rating age |
 | --- | --- |
@@ -61,6 +64,6 @@ The interactive settings leave the study unchanged. [Reproduction instructions](
 
 ## Credits
 
-See [film credits](FILMS.md) for each IMDb title and the TMDB sources for posters and stills. This product uses the TMDB API but is not endorsed or certified by TMDB. All film and artwork rights remain with their respective owners. Before public distribution, check the applicable permissions for images and ratings, including the [IMDb terms](https://www.imdb.com/conditions/) and [TMDB attribution requirements](https://developer.themoviedb.org/docs/faq).
+See [the original film credits](FILMS.md) for the first 24 films. The expanded catalog links to each title’s sources in the film panel. This product uses the TMDB API but is not endorsed or certified by TMDB. All film and artwork rights remain with their respective owners. Before public distribution, check the applicable permissions for images and ratings, including the [IMDb terms](https://www.imdb.com/conditions/) and [TMDB attribution requirements](https://developer.themoviedb.org/docs/faq).
 
 The avatars and cinema backgrounds are AI-generated illustrations. The repository includes licenses for [DM Sans](assets/fonts/DM-LICENSE.txt), [Playfair Display](assets/fonts/Display-LICENSE.txt) and [Lucide icons](assets/LUCIDE-LICENSE.txt). MovieLens 1M is provided by [GroupLens](https://grouplens.org/datasets/movielens/1m/).

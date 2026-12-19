@@ -1,0 +1,66 @@
+name: Refresh film catalog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 9 * * 2'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Select theatrical releases and refresh TMDB metadata
+        run: |
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/tmdb.zip" https://api.kaggle.com/v1/datasets/download/asaniczka/tmdb-movies-dataset-2023-930k-movies
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/films.zip" https://api.kaggle.com/v1/datasets/download/alanvourch/tmdb-movies-daily-updates
+          python scripts/catalog.py "$RUNNER_TEMP/films.zip" "$RUNNER_TEMP/tmdb.zip" "$RUNNER_TEMP/ids.json"
+      - name: Resolve missing TMDB stills
+        env:
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+        run: python scripts/backdrops.py
+      - name: Build the frozen 32M core if missing
+        if: hashFiles('data/cohorts.json') == ''
+        run: |
+          mkdir "$RUNNER_TEMP/ml-32m"
+          (
+            cd "$RUNNER_TEMP"
+            for file in links ratings; do
+              curl -fLsS --retry 3 "https://huggingface.co/datasets/hazemessam/ml-32m/resolve/42dc8193d723e5de13316f4b663ee5024d87f573/$file.csv" -o "ml-32m/$file.csv"
+            done
+            echo '8f033867bcb4e6be8792b21468b4fa6e  ml-32m/links.csv' | md5sum --check
+            echo 'cf12b74f9ad4b94a011f079e26d4270a  ml-32m/ratings.csv' | md5sum --check
+            zip -0 ml-32m.zip ml-32m/*.csv
+          )
+          pip install numpy pandas scipy
+          python -m unittest discover -s scripts
+          python scripts/cohorts.py "$RUNNER_TEMP/ml-32m.zip" "$RUNNER_TEMP/ids.json" data/cohorts.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify the app before saving
+        run: |
+          npm test
+          npm run build
+      - name: Store only public summaries and film metadata
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/catalog.json data/cohorts.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh TasteShift film catalog'
+            git push
+          fi
+      - name: Rebuild the static site from the default branch
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

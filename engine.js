@@ -3,8 +3,11 @@
  * The MovieLens benchmark is separate; changing these controls never refits it.
  */
 export const GENRES = Object.freeze(['Sci-Fi', 'Thriller', 'Drama', 'Adventure', 'Romance', 'Animation'])
+const DAY_MS = 86400000
+const START = Date.UTC(2024, 0, 1)
+export const TODAY = Math.floor((Math.max(Date.now(), Date.UTC(2026, 11, 18)) - START) / DAY_MS)
 export const DEFAULTS = Object.freeze({
-  profile: 'nova', day: 1095, k: 50, eta: 8, halfLife: 365, tau: 365, alpha: 0.75, revised: false
+  profile: 'nova', day: TODAY, k: 50, eta: 8, halfLife: 365, tau: 365, alpha: 0.75, revised: false
 })
 const GRID = [90, 365, 1095]
 const EPSILON = 1e-14
@@ -39,16 +42,33 @@ function random(key) {
   }
 }
 
+function releaseDay(movie) {
+  return movie.release ? (Date.parse(movie.release) - START) / DAY_MS : -Infinity
+}
+
 function historyFor(movies, { profile, day }, ratings) {
   const history = new Map()
   const genres = tastes[profile]
-  const groups = genres.map(genre => movies.filter(movie => movie.genre === genre)
-    .sort((a, b) => random(profile + a.id)() - random(profile + b.id)()))
+  // Keep seed choices anchored to the rated core. Weekly additions should
+  // never rearrange a profile's previous ratings.
+  const anchor = profile === 'nova' && movies.find(m => m.tmdb === 157336 ||
+    (m.title === 'Interstellar' && m.year === 2014))
+  const groups = genres.map(genre => movies
+    .filter(m => m !== anchor && m.genre === genre && (!m.release || m.mean > 0))
+    .map(movie => ({ movie, order: random(profile + movie.id)() }))
+    .sort((a, b) => a.order - b.order))
   for (const [when, index, rating] of events) {
     if (when > day) break
+    if (when === 1050 && anchor && releaseDay(anchor) <= when) {
+      history.set(anchor.id, { movie: anchor, day: when, rating, custom: false })
+      continue
+    }
     // Keep at least one discovery in each of the profile's favorite genres.
-    if (groups[index].length <= (index < 2 ? 1 : 0)) continue
-    const movie = groups[index].shift()
+    const group = groups[index]
+    const next = group.findIndex(({ movie }) => releaseDay(movie) <= when)
+    if (next < 0 || (index < 2 && !group.some(({ movie }, i) =>
+      i > next && releaseDay(movie) <= when))) continue
+    const { movie } = group.splice(next, 1)[0]
     history.set(movie.id, { movie, day: when, rating, custom: false })
   }
   for (const movie of movies) {
@@ -59,7 +79,7 @@ function historyFor(movies, { profile, day }, ratings) {
       const rating = typeof value === 'number' ? value : value?.rating
       const when = typeof value === 'number' ? day : value?.day
       if (!Number.isFinite(rating) || rating < 0.5 || rating > 5 ||
-          !Number.isInteger(when) || when < 0 || when > day) continue
+          !Number.isInteger(when) || when < 0 || when > day || when < releaseDay(movie)) continue
       const prev = history.get(movie.id)
       if (prev?.custom && prev.day > when) continue
       history.set(movie.id, { movie, day: when, rating, custom: true })
@@ -70,7 +90,7 @@ function historyFor(movies, { profile, day }, ratings) {
 
 // A row is an anonymized cohort, not an individual viewer. Cohort–film
 // observations enter the demo at their assigned day on its relative timeline.
-function snapshot(audience, day) {
+function snapshot(audience, day, available) {
   const itemRatings = new Map()
   const all = []
   const peers = []
@@ -78,7 +98,7 @@ function snapshot(audience, day) {
     const seen = new Map()
     for (const event of ratings) {
       if (!Number.isFinite(event.day) || event.day > day || !Number.isFinite(event.rating) ||
-          event.rating < 1 || event.rating > 5) continue
+          event.rating < 0.5 || event.rating > 5 || !available.has(event.id)) continue
       seen.set(event.id, event)
       if (!itemRatings.has(event.id)) itemRatings.set(event.id, [])
       itemRatings.get(event.id).push(event.rating)
@@ -156,37 +176,75 @@ function normalize(input) {
     ? clamp(input[key], min, max) : DEFAULTS[key]
   return {
     profile: Object.hasOwn(tastes, input.profile) ? input.profile : DEFAULTS.profile,
-    day: Math.floor(number('day', 0, 1095)), k: Math.round(number('k', 1, 50)),
+    day: Math.floor(number('day', 0, Math.max(TODAY, 1095))), k: Math.round(number('k', 1, 50)),
     eta: number('eta', 1, 50), halfLife: number('halfLife', 1, 3650),
     tau: number('tau', 1, 3650), alpha: number('alpha', 0.01, 10), revised: input.revised === true
   }
 }
 
+// New films may have no neighbor ratings. Compare their genre vectors with
+// previously rated titles, weighting each match by recency and preference.
+// The 0.5 prior softens weak evidence. A public score can add or subtract at
+// most a quarter star and is never presented as a MovieLens observation.
+function contentMatch(movie, history, day) {
+  const tags = movie.genres || []
+  let signal = 0, support = 0.5, strongest = 0, because = null
+  for (const event of history) {
+    const other = event.movie.genres || []
+    let common = 0
+    for (const tag of tags) if (other.includes(tag)) common++
+    if (!common) continue
+    const similarity = common / Math.sqrt(tags.length * other.length)
+    const weight = similarity * 2 ** (-(day - event.day) / 365)
+    const contribution = weight * (event.rating - 3)
+    support += weight
+    signal += contribution
+    if (event.rating >= 4 && contribution > strongest) {
+      strongest = contribution
+      because = event.movie
+    }
+  }
+  if (signal <= 0) because = null
+  const genres = because ? tags.filter(tag => because.genres.includes(tag)) : []
+  const quality = Number.isFinite(movie.tmdbScore) && movie.tmdbScore > 0
+    ? clamp((movie.tmdbScore - 6.5) / 10, -0.25, 0.25) : 0
+  return { because, genres, score: clipStars(3.25 + signal / support + quality) }
+}
+
 /**
- * options.audience supplies the cohort rows from data/audience.json.
- * Results preserve input order. Numeric ratings apply at the current day.
+ * options.audience supplies the cohort rows for the selected catalog.
+ * Results include released movies in input order. Numeric ratings apply today
+ * on the selected timeline. A content match is shared across all four models.
  * A dated override {rating, day} or list of edits takes effect as of each date.
  * Rated films are rescored leaving out that user's own rating for that film.
  */
 export function recommend(movies, options = {}) {
   const settings = normalize(options)
-  const history = historyFor(movies, settings, options.ratings)
-  const { peers, itemRatings, overall } = snapshot(options.audience, settings.day)
+  const available = movies.filter(m => releaseDay(m) <= settings.day)
+  const history = historyFor(available, settings, options.ratings)
+  const own = new Map(history.map(e => [e.movie.id, e.rating]))
+  const { peers, itemRatings, overall } = snapshot(options.audience, settings.day,
+    new Set(available.map(m => m.id)))
   const shared = neighborhood(history, peers)
-  const results = movies.map(movie => {
-    const rating = history.find(e => e.movie.id === movie.id)?.rating ?? null
-    const { avg, candidates } = rating === null ? shared :
-      neighborhood(history.filter(e => e.movie.id !== movie.id), peers)
+  const results = available.map(movie => {
+    const rating = own.get(movie.id) ?? null
+    const past = rating === null ? history : history.filter(e => e.movie.id !== movie.id)
+    const item = itemRatings.get(movie.id)
+    const { avg, candidates } = rating === null || !item ? shared : neighborhood(past, peers)
     const rows = []
-    for (const { peer, similarity } of candidates) {
+    for (const { peer, similarity } of item ? candidates : []) {
       const event = peer.seen.get(movie.id)
       if (!event) continue
       rows.push({ id: peer.id, age: settings.day - event.day, rating: event.rating,
         mean: peer.mean, similarity })
       if (rows.length === settings.k) break
     }
-    const item = itemRatings.get(movie.id)
-    const fallback = clipStars(item ? mean(item) : avg ?? overall)
+    if (!rows.length && movie.release) {
+      const content = contentMatch(movie, past, settings.day)
+      return { movie, rating, content, models: scoreEvidence([], null, content.score, settings) }
+    }
+    const fallback = clipStars(item ? mean(item) :
+      (past.length ? mean(past.map(e => e.rating)) : overall))
     return { movie, rating, models: scoreEvidence(rows, avg, fallback, settings) }
   })
   return { history, results, settings }

@@ -1,4 +1,5 @@
-import { profiles, movies, audience, ratingsDate } from './catalog.js'
+import { profiles, movies, audience, updated } from './cinema.js'
+import { discover } from './discovery.js'
 import { recommend, DEFAULTS, GENRES } from './engine.js'
 import { icon } from './icons.js'
 import { mountBenchmark } from './benchmark.js'
@@ -29,18 +30,47 @@ function store() {
   }
   try { localStorage.setItem(key,value) } catch { notify('Changes will last for this session only.') }
 }
+// v2 originally saved edits at the end of its simulated 2026 timeline.
+if (!preferences.liveTimeline) {
+  for (const {id} of profiles) {
+    for (const rows of Object.values(preferences[id]?.ratings || {})) {
+      for (const e of [].concat(rows)) if (e?.day === 1095) e.day=Math.min(1095, DEFAULTS.day)
+    }
+  }
+  preferences.liveTimeline=true
+}
 const viewers = () => preferences[profile.id] ??= {ratings:{}, bookmarks:[]}
 let profile = profiles.find(p => p.id === preferences.last) || profiles[0]
 let model = 'saatd', options = {...DEFAULTS}, state, ranked, page, activeMovie, heroIndex = 0
+let shelves, limit = 36, searchLimit = 24, sort = 'recommended'
 let genre = 'All', labFilm, researchLoad = 0, noticeTimer
 const activeTheme = () => preferences.theme === 'classic' ? 'classic' : 'holiday'
 const current = id => state.results.find(r => r.movie.id === id)
 const saved = id => viewers().bookmarks.includes(id)
 const dayName = (day, long=false) => new Date(Date.UTC(2024,0,1+Number(day))).toLocaleDateString('en-US', {timeZone:'UTC',month:long?'long':'short',day:long?'numeric':undefined,year:'numeric'})
 const runtime = m => `${Math.floor(m/60)}h ${m%60}m`
-const film = movie => art('films/'+movie.id)
-const photo = (m,cls='',loading='lazy') => `<img class="${cls}" src="${film(m)}" style="--focal:${m.focus}%" alt="" loading="${loading}" draggable="false">`
-const poster = (m, loading='lazy') => `<img class="poster" loading="${loading}" src="${art('posters/'+m.id)}" width="500" height="750" alt="" draggable="false">`
+const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const remote = (path, size) => 'https://image.tmdb.org/t/p/' + size + path
+const film = (m, size='w780') => {
+  if(m.local) return art('films/'+m.id)
+  if(m.backdrop) return remote(m.backdrop,size)
+  return m.imdbId ? `https://images.metahub.space/background/${size==='w1280'?'large':'medium'}/${m.imdbId}/img` : cover(m)
+}
+const cover = m => m.local ? art('posters/'+m.id) : remote(m.poster,'w500')
+const photo = (m,cls='',loading='lazy') => `<img class="${cls}" src="${film(m,loading==='eager'?'w1280':'w780')}" data-alternate="${cover(m)}" style="--focal:${m.focus}%" alt="" loading="${loading}" decoding="async" ${cls==='backdrop'?'fetchpriority="high"':''} draggable="false">`
+const poster = (m, loading='lazy') => `<img class="poster" loading="${loading}" src="${cover(m)}" data-alternate="${film(m)}" width="500" height="750" alt="" draggable="false">`
+document.addEventListener('error', e => {
+  const img=e.target
+  if (!(img instanceof HTMLImageElement)) return
+  if (img.dataset.alternate) {
+    const url=img.dataset.alternate
+    delete img.dataset.alternate
+    img.src=url
+  } else if (img.closest('.card-art,.detail-art,#feature,.entry,.lab-pick')) {
+    img.style.visibility='hidden'
+  }
+},true)
 const brand = `<span class="brand"><span class="mark" aria-hidden="true"></span>Taste<span>Shift</span></span>`
 const star = icon('Star',16)
 const xButton = `<button type="button" class="circle close" aria-label="Close" data-act="close">${icon('X',22)}</button>`
@@ -98,8 +128,9 @@ function score(r) {
 }
 function ratings(m) {
   return `<span class="ratings-pair">
-    <span class="rating-label"><b class="imdb">IMDb</b><span>${m.imdb.toFixed(1)}<small>/10</small></span></span>
-    <span class="rating-label"><b>MovieLens</b><span>${ten(m.mean)}<small>/10</small></span></span>
+    ${m.imdb?`<span class="rating-label"><b class="imdb">IMDb</b><span>${m.imdb.toFixed(1)}<small>/10</small></span></span>`:''}
+    ${!m.count||!m.imdb?`<span class="rating-label"><b class="tmdb-label">TMDB</b><span>${m.tmdbScore.toFixed(1)}<small>/10</small></span></span>`:''}
+    ${m.count ? `<span class="rating-label"><b>MovieLens</b><span>${ten(m.mean)}<small>/10</small></span></span>` : ''}
   </span>`
 }
 function bookmark(id,full=false) {
@@ -114,9 +145,9 @@ function card(r, portrait=false) {
   const m = r.movie
   const own = state.history.some(e=>e.movie.id===m.id && e.custom)
   return `<article class="movie-card ${portrait?'portrait':''}">
-    <button class="film-open" data-act="detail" data-id="${m.id}" title="${m.title} (${m.year})" aria-label="${m.title}, ${m.year}. IMDb ${m.imdb.toFixed(1)} and MovieLens ${ten(m.mean)} out of 10. ${own?'You rated '+ten(r.rating,0)+' out of 10. ':''}View research details.">
+    <button class="film-open" data-act="detail" data-id="${m.id}" title="${esc(m.title)} (${m.year})" aria-label="${esc(m.title)}, ${m.year}. ${m.imdb?'IMDb '+m.imdb.toFixed(1):'TMDB '+m.tmdbScore.toFixed(1)} out of 10. ${own?'You rated '+ten(r.rating,0)+' out of 10. ':''}View research details.">
       <span class="card-art">${portrait?poster(m):photo(m)}${own?`<span class="your-score">${star} You · ${ten(r.rating,0)}/10</span>`:''}</span>
-      <strong>${m.title}</strong>
+      <strong>${esc(m.title)}</strong>
       <span class="card-meta">${m.genre} · ${m.year}</span>
       ${ratings(m)}
     </button>${bookmark(m.id)}
@@ -133,7 +164,7 @@ function arrows(act,id='') {
   return [-1,1].map(n=>`<button class="circle" data-act="${act}" data-id="${id}" data-step="${n}" aria-label="${n<0?'Previous':'Next'} ${id||'featured movie'}">${icon(n<0?'ChevronLeft':'ChevronRight',20)}</button>`).join('')
 }
 function unrated() {return ranked.filter(r=>r.rating===null)}
-function featured() {const list=unrated();return (list.length?list:ranked).slice(0,5)}
+function featured() {return shelves.featured}
 function hero() {
   const list = featured()
   heroIndex=(heroIndex+list.length)%list.length
@@ -141,37 +172,73 @@ function hero() {
   return `${photo(m,'backdrop','eager')}<div class="hero-shade"></div>
     <div class="hero-content">
       <div class="eyebrow">${icon('Sparkles',16)} ${r.rating===null?'Recommended for '+profile.name:'From your history'}</div>
-      <h1 class="${m.title.length>19?'long-title':''}">${m.title}</h1>${facts(r)}
-      <p class="description">${m.plot}</p>
+      <h1 class="${m.title.length>19?'long-title':''}">${esc(m.title)}</h1>${facts(r)}
+      <p class="description">${esc(m.plot)}</p>
       <div class="actions"><button class="button primary" data-act="detail" data-id="${m.id}">${icon('Sparkles',18)} Why this pick?</button>${bookmark(m.id,true)}</div>
     </div>
-    <div class="hero-switch">${list.length>1?`<div class="hero-dots">${list.map((v,i)=>`<button aria-label="Show ${v.movie.title}" aria-pressed="${i===heroIndex}" data-act="hero-dot" data-id="${i}"></button>`).join('')}</div>${arrows('hero')}`:''}</div>`
+    <div class="hero-switch">${list.length>1?`<div class="hero-dots">${list.map((v,i)=>`<button aria-label="Show ${esc(v.movie.title)}" aria-pressed="${i===heroIndex}" data-act="hero-dot" data-id="${i}"></button>`).join('')}</div>${arrows('hero')}`:''}</div>`
 }
 function statusLine() {
   const custom=Object.keys(DEFAULTS).some(k=>!['day','profile'].includes(k)&&DEFAULTS[k]!==options[k])
   return `<div class="model-line">${modelSelect()}<a href="#timeline">${icon('History',16)} ${dayName(options.day)}</a>
     ${custom?'<a href="#lab">Custom settings</a>':''}</div>`
 }
+function tasteRow() {
+  const liked = state.history.filter(e=>e.rating>=4 && e.day>=0)
+  const moments = (liked.length >= 2 ? liked : state.history).slice(0,4).reverse()
+  return `<section class="shelf taste-row">
+    <div class="row-title"><h2>Your taste over time</h2>
+      <a class="mini" href="#timeline">Timeline ${icon('ArrowRight',16)}</a></div>
+    <div class="moments">${moments.map(({movie:m,day,rating})=>`<button data-act="detail" data-id="${m.id}">
+      ${photo(m)}<span><small>${dayName(day)} · ${ten(rating,0)}/10</small><strong>${esc(m.title)}</strong>
+      <small>${m.genre}</small></span></button>`).join('')}</div>
+  </section>`
+}
+function filtered() {
+  const list=ranked.filter(r=>genre==='All'||r.movie.genres.includes(genre))
+  if (sort==='newest') list.sort((a,b)=>b.movie.release.localeCompare(a.movie.release))
+  if (sort==='popular') list.sort((a,b)=>b.movie.popularity-a.movie.popularity)
+  if (sort==='title') list.sort((a,b)=>a.movie.title.localeCompare(b.movie.title))
+  return list
+}
+function browseResults() {
+  const list=filtered()
+  return `${grid(list.slice(0,limit),true)}
+    <div class="more-films"><span class="muted" role="status">${Math.min(limit,list.length)} of ${list.length.toLocaleString('en-US')} movies</span>
+    ${list.length>limit?'<button class="button glass" data-act="more">Show more movies</button>':''}</div>`
+}
 function catalog() {
-  const list = ranked.filter(r=>genre==='All'||r.movie.genres.includes(genre))
-  return `<section class="catalog">
-    <div class="row-title"><h2>Browse movies</h2></div>
-    <div class="genres">${['All',...GENRES,...new Set(movies.flatMap(m=>m.genres).filter(g=>!GENRES.includes(g)))].map(g=>`<button class="chip" data-act="genre" aria-pressed="${g===genre}" data-id="${g}">${g}</button>`).join('')}</div>
-    ${grid(list,true)}</section>`
+  return `<section class="catalog" id="browse">
+    <div class="row-title"><h2>Browse all movies</h2>
+      <select id="order" class="glass" aria-label="Sort movies">
+      ${Object.entries({recommended:'For you',newest:'Newest first',popular:'Most popular',title:'A to Z'}).map(([id,text])=>`<option value="${id}" ${sort===id?'selected':''}>${text}</option>`).join('')}</select>
+    </div>
+    <div class="genres">${['All',...GENRES,...new Set(movies.flatMap(m=>m.genres).filter(g=>!GENRES.includes(g)))].map(g=>`<button class="chip" data-act="genre" aria-pressed="${g===genre}" data-id="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <div id="browse-results">${browseResults()}</div></section>`
 }
 function home() {
+  shelves=discover(ranked,state.history,model,options.day)
   main.innerHTML = `<section class="hero" aria-label="Featured movies"><div id="feature" aria-live="polite">${hero()}</div>${statusLine()}</section>
-    <div class="rails">${shelf('Top picks for you',unrated(),'recommendations')}${catalog()}</div>${foot()}`
+    <div class="rails">${shelf('Top picks for you',shelves.picks,'recommendations')}
+      ${shelf('Trending now',shelves.trending,'trending')}
+      ${shelf('New releases',shelves.releases,'releases')}
+      ${shelves.anchor?shelf('Because you loved '+esc(shelves.anchor.title),shelves.related,'similar'):''}
+      ${tasteRow()}
+      ${shelf('Rediscover classics',shelves.classics,'classics')}
+      ${catalog()}</div>${foot()}`
 }
 function foot() {
   return `<footer class="page-foot">
-    <span>Research demo · 24 MovieLens films · ${names[model]}</span>
+    <span>${ranked.length.toLocaleString('en-US')} movies · ${names[model]} + content matches</span>
     <a href="#research">View the MovieLens study ${icon('ArrowRight',15)}</a>
     <details class="credits"><summary>Data and image credits</summary>
-      <p>IMDb scores were recorded on ${ratingsDate}. MovieLens scores are averages from <a href="https://grouplens.org/datasets/movielens/1m/" target="_blank" rel="noopener noreferrer">GroupLens MovieLens 1M</a>, doubled for display on a ten-point scale. Choose a film to see its sources.</p>
-      <p>Four fictional profiles interact with 128 groups of MovieLens viewers. The timeline is simulated. The Research tab reports the original study on individual ratings.</p>
+      <p>Film details, popularity, TMDB and IMDb scores come from
+        <a href="https://www.kaggle.com/datasets/alanvourch/tmdb-movies-daily-updates" target="_blank" rel="noopener noreferrer">Alan Vourc’h’s TMDB export</a>. TMDB stills are matched via the
+        <a href="https://www.kaggle.com/datasets/asaniczka/tmdb-movies-dataset-2023-930k-movies" target="_blank" rel="noopener noreferrer">Asaniczka dataset</a> (ODC-By). Snapshot dated ${updated}. Trending now reflects popularity at that date.</p>
+      <p>MovieLens averages use <a href="https://grouplens.org/datasets/movielens/32m/" target="_blank" rel="noopener noreferrer">MovieLens 32M</a> ratings through October 2023, doubled for display. The demo uses ${audience.length} groups of viewers and four fictional profiles on a simulated timeline. The Research tab retains the original MovieLens 1M study.</p>
+      <p>Harper and Konstan (2015), The MovieLens Datasets. <a href="https://files.grouplens.org/datasets/movielens/ml-32m-README.html" target="_blank" rel="noopener noreferrer">GroupLens usage conditions</a> apply to all 32M summaries.</p>
       <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img src="${art('tmdb')}" alt="TMDB" width="95"></a>
-      <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Posters and stills belong to their respective owners.</p>
+      <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Additional TMDB image paths via PosterFlix. If a still is missing, the app tries MetaHub. Posters and stills belong to their respective owners.</p>
     </details></footer>`
 }
 function savedPage() {
@@ -184,12 +251,12 @@ function savedPage() {
 function timeline() {
   main.innerHTML=`<div class="page">
     <div class="row-title"><h1>Taste timeline</h1>${modelSelect()}</div>
-    <p class="lead">Explore three simulated years. Each point adds evidence from groups of MovieLens viewers. IMDb and MovieLens averages stay fixed for comparison.</p>
+    <p class="lead">Move through the simulated history to see how ratings change your picks. Films appear on their release date. Public averages and popularity stay fixed.</p>
     <section class="time-slider panel">
       <div class="row-title"><output for="day" id="date">${dayName(options.day,true)}</output>
         <button class="mini" data-act="latest">Latest ${icon('ArrowRight',16)}</button></div>
-      <input aria-label="History date" type="range" id="day" min="0" max="1095" value="${options.day}">
-      <div class="scale"><span>Jan 2024</span><span>Jan 2025</span><span>Jan 2026</span><span>Dec 2026</span></div>
+      <input aria-label="History date" type="range" id="day" min="0" max="${DEFAULTS.day}" value="${options.day}">
+      <div class="scale"><span>Jan 2024</span><span>Jan 2025</span><span>Jan 2026</span><span>${dayName(DEFAULTS.day)}</span></div>
     </section>
     <div id="snapshot">${snapshotView()}</div></div>${foot()}`
   styleRange($('#day'))
@@ -199,18 +266,25 @@ function snapshotView() {
   return `<div class="time-columns"><section>
     <div class="row-title"><h2>${profile.name}’s ratings</h2><span class="muted">${history.length} films</span></div>
     <div class="history">${history.map(e=>`<button data-act="detail" data-id="${e.movie.id}" class="entry">
-      ${photo(e.movie)}<span><strong>${e.movie.title}</strong><small>${dayName(e.day)} · ${e.movie.genre}${e.custom?' · Your edit':''}</small></span>
+      ${photo(e.movie)}<span><strong>${esc(e.movie.title)}</strong><small>${dayName(e.day)} · ${e.movie.genre}${e.custom?' · Your edit':''}</small></span>
       <b>${star} ${ten(e.rating,0)}/10</b></button>`).join('')}</div></section>
     <section><div class="row-title"><h2>Top picks at this point</h2></div>
     ${unrated().length?grid(unrated().slice(0,6)):'<p>All titles have ratings. Try an earlier date.</p>'}</section></div>`
 }
 function modelStats(r, selected, mode) {
+  if(r.content) return `<div class="content-score"><span>${icon('Sparkles',17)} Content match</span><strong>${ten(r.content.score)}/10</strong></div>`
   return `<div class="scores" aria-label="Predicted ratings for each model">
     ${models.map(id=>`<button class="model-stat" data-act="${mode}" data-id="${id}" aria-pressed="${id===selected}">
       <span>${names[id]}</span><strong>${ten(r.models[id].score,2)}<small>/10</small></strong></button>`).join('')}</div>`
 }
 function explain(r,selected,showTable=false) {
   const m=r.models[selected]
+  if(r.content) {
+    const {because,genres}=r.content
+    const reason=because ? `You liked <b>${esc(because.title)}</b>. Both films share ${esc(genres.join(' and '))}.` :
+      'This estimate weighs your ratings for similar genres, including films you disliked.'
+    return `<div class="explain"><p>${reason}</p><p>${r.movie.count?'No similar group has a usable rating at this date.':'This title has no usable MovieLens 32M history.'} Recent ratings count more, with a small adjustment for the TMDB score. Changing the collaborative model leaves this match unchanged.</p></div>`
+  }
   if(m.fallback) return `<p class="explain">No similar group has a usable rating. The fallback average is ${ten(m.score,2)}/10.</p>`
   const adaptive=selected==='saatd'
   const strategy = {
@@ -238,14 +312,15 @@ function detailBody(r,selected) {
   const own=state.history.find(e=>e.movie.id===m.id)?.custom
   return `<div class="detail-art">${photo(m,'','eager')}${xButton}
       ${poster(m,'eager')}
-      <div><h2 id="detail-title">${m.title}</h2><p>${m.year} · ${m.genre} · ${runtime(m.minutes)}</p></div>
+      <div><h2 id="detail-title">${esc(m.title)}</h2><p>${m.year} · ${m.genre} · ${runtime(m.minutes)}</p></div>
     </div>
     <div class="detail-body">
       <p class="research-note">${icon('ChartNoAxesCombined',17)} <span><b>Research demo</b> · Compare recommendations and rate this film. No streaming.</span></p>
       <div class="movie-ratings">${ratings(m)}
-        <span>${m.count.toLocaleString('en-US')} MovieLens ratings</span>
+        <span>${m.count?m.count.toLocaleString('en-US')+' MovieLens ratings':m.votes.toLocaleString('en-US')+' TMDB votes'}</span>
       </div>
-      <p class="synopsis">${m.plot}</p>
+      <p class="synopsis">${esc(m.plot)}</p>
+      ${m.cast?`<p class="hint">Starring ${esc(m.cast)}</p>`:''}
       <div class="rating-row">
         <div class="my-rating"><div><span>${own?'Your rating':r.rating?profile.name+'’s rating':'Rate this film'}${r.rating?' · '+ten(r.rating,0)+'/10':''}</span>
           ${own?'<button class="undo" data-act="unrate">Undo</button>':''}</div>
@@ -257,8 +332,8 @@ function detailBody(r,selected) {
       <div id="detail-models">${modelStats(r,selected,'detail-model')}${explain(r,selected)}</div>
       <button class="link-button" data-act="lab-open">Explore in the model lab ${icon('ArrowRight',16)}</button>
       <div class="sources">
-        <a target="_blank" rel="noopener noreferrer" href="https://www.imdb.com/title/${m.imdbId}/ratings/">IMDb · ${ratingsDate}</a>
-        <span>MovieLens ID ${m.movieId}</span>
+        ${m.imdbId?`<a target="_blank" rel="noopener noreferrer" href="https://www.imdb.com/title/${m.imdbId}/ratings/">IMDb ratings</a>`:''}
+        ${m.movieId?`<span>MovieLens ID ${m.movieId}</span>`:''}
         <a target="_blank" rel="noopener noreferrer" href="https://www.themoviedb.org/movie/${m.tmdb}">TMDB artwork</a>
       </div>
     </div>`
@@ -279,7 +354,7 @@ function control(key,label,min,max,step,suffix='') {
     <input type="range" data-setting="${key}" data-suffix="${suffix}" min="${min}" max="${max}" step="${step}" value="${options[key]}"></label>`
 }
 function lab() {
-  labFilm=labFilm||unrated().find(r=>r.models.saatd.halfLife===365)?.movie.id||ranked[0].movie.id
+  labFilm=(current(labFilm) && labFilm)||unrated().find(r=>r.models.saatd.halfLife===365)?.movie.id||ranked[0].movie.id
   main.innerHTML=`<div class="page lab">
     <div class="row-title"><h1>Model lab</h1><button class="button glass" data-act="reset">${resetLabel}</button></div>
     <p class="lead">Compare the same film across four models. Your changes also update the recommendations for ${profile.name}.</p>
@@ -297,11 +372,11 @@ function lab() {
       <section class="lab-result">
         <div class="lab-pick">
         <img src="${film(current(labFilm).movie)}" alt="" id="lab-still">
-        <label><small>Choose a movie</small><select id="lab-title">${[...movies].sort((a,b)=>a.title.localeCompare(b.title)).map(m=>`<option value="${m.id}" ${m.id===labFilm?'selected':''}>${m.title}</option>`).join('')}</select></label>
+        <label><small>Choose a movie</small><select id="lab-title">${state.results.map(r=>r.movie).sort((a,b)=>a.title.localeCompare(b.title)).map(m=>`<option value="${m.id}" ${m.id===labFilm?'selected':''}>${esc(m.title)} (${m.year})</option>`).join('')}</select></label>
         </div>
         <div class="panel calculation">
           <h2>Predicted ratings</h2>
-          <p class="hint">Choose a model to see how groups of MovieLens viewers influence its prediction.</p>
+          <p class="hint">Compare viewer groups when available. Films without usable group ratings use a content match.</p>
           <div id="calculation">${calculation()}</div>
         </div>
         <div class="method"><h3>What is effective support?</h3>
@@ -320,7 +395,7 @@ function updateLab(){
   const opened = !!$('.weights')?.open
   $('#calculation').innerHTML=calculation()
   if(opened && $('.weights'))$('.weights').open=true
-  $('#lab-still').src=film(current(labFilm).movie)
+  $('#lab-still').style.visibility='';$('#lab-still').src=film(current(labFilm).movie)
   $('.page-foot').outerHTML=foot()
 }
 function styleRange(input) {
@@ -329,10 +404,12 @@ function styleRange(input) {
 function searchList() {
   const term=$('#query').value.trim().toLowerCase()
   const list=ranked.filter(({movie:m})=>(m.title+' '+m.genres.join(' ')+' '+m.year).toLowerCase().includes(term))
-  $('#matches').innerHTML=list.map(r=>`<button class="entry" data-act="detail" data-id="${r.movie.id}">
-      ${photo(r.movie)}<span><strong>${r.movie.title}</strong><small>${r.movie.year} · ${r.movie.genre}</small></span><span class="search-prediction">Predicted ${score(r)}</span></button>`).join('')||'<p class="empty">No matches. Try a title, year or genre.</p>'
+  $('#matches').innerHTML=list.slice(0,searchLimit).map(r=>`<button class="entry" data-act="detail" data-id="${r.movie.id}">
+      ${photo(r.movie)}<span><strong>${esc(r.movie.title)}</strong><small>${r.movie.year} · ${r.movie.genre}</small></span><span class="search-prediction">Predicted ${score(r)}</span></button>`).join('')||'<p class="empty">No matches. Try a title, year or genre.</p>'
+  if (list.length>searchLimit) $('#matches').insertAdjacentHTML('beforeend',`<button class="button glass" data-act="more-search">More results (${list.length-searchLimit})</button>`)
 }
 function search() {
+  searchLimit=24
   finder.innerHTML=`<div class="find-bar">${icon('Search',24)}<input id="query" placeholder="Search movies, genres or years" type="search" aria-label="Search movies, genres or years" autocomplete="off" autofocus>${xButton}</div><div id="matches"></div>`
   finder.showModal()
   searchList()
@@ -340,8 +417,8 @@ function search() {
 }
 
 function syncShelf() {
-  main.querySelectorAll('.shelf').forEach(section=>{
-    const tray=section.querySelector('.carousel')
+  main.querySelectorAll('.shelf .carousel').forEach(tray=>{
+    const section=tray.closest('.shelf')
     const max=tray.scrollWidth-tray.clientWidth
     const pair=section.querySelector('.arrow-pair')
     pair.hidden=max<=2
@@ -383,7 +460,12 @@ function refreshAfterRating() {
   store()
   calculate()
   heroIndex=0
-  if(page!=='research')renderPage()
+  if(page!=='research'){
+    const positions=Array.from(main.querySelectorAll('.carousel,.genres'),el=>el.scrollLeft)
+    renderPage()
+    main.querySelectorAll('.carousel,.genres').forEach((el,i)=>{el.scrollLeft=positions[i]||0})
+    syncShelf()
+  }
   details(activeMovie,true)
 }
 document.addEventListener('click',e=>{
@@ -400,7 +482,7 @@ document.addEventListener('click',e=>{
       preferences.last=id
       store()
       options={...DEFAULTS}
-      model='saatd';genre='All';heroIndex=0;labFilm=null
+      model='saatd';genre='All';heroIndex=0;labFilm=null;sort='recommended';limit=36
       calculate()
       location.hash='home'
       break
@@ -409,9 +491,18 @@ document.addEventListener('click',e=>{
       el.scrollBy({left:Number(step)*el.clientWidth*.85,behavior:scrollMode()})
       break
     }
+    case 'more': {
+      const first=limit
+      limit+=36
+      $('#browse-results').innerHTML=browseResults()
+      if (e.detail===0) main.querySelectorAll('#browse-results .film-open')[first]?.focus()
+      break
+    }
+    case 'more-search':
+      searchLimit+=24;searchList();break
     case 'genre':
-      genre=id
-      $('.catalog .grid').outerHTML=grid(ranked.filter(r=>genre==='All'||r.movie.genres.includes(genre)),true)
+      genre=id;limit=36
+      $('#browse-results').innerHTML=browseResults()
       main.querySelectorAll('.chip').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.id===id)))
       break
     case 'hero':case 'hero-dot':
@@ -493,7 +584,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const el=e.target
-  if(el.id==='query')searchList()
+  if(el.id==='query'){searchLimit=24;searchList()}
   if(el.id==='day'){
     options.day=Number(el.value)
     el.setAttribute('aria-valuetext',dayName(options.day,true))
@@ -510,6 +601,7 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
   const el=e.target
+  if(el.id==='order'){sort=el.value;limit=36;$('#browse-results').innerHTML=browseResults()}
   if(el.id==='model'){
     model=el.value;heroIndex=0
     calculate();renderPage()
