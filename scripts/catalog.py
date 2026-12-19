@@ -26,12 +26,15 @@ def clean(v):
 
 
 def read_movie(r, today, keep):
+    r.setdefault('adult','false')
+    r.setdefault('backdrop_path','')
+    r['poster_path'] = '/' + r['poster_path'].split('/')[-1]
     if r['adult'].lower() not in ('false', '0') or r['status'] != 'Released':
         return
     release = r['release_date']
     if not release or release > today or len(release) != 10:
         return
-    if not ART.fullmatch(r['poster_path']) or not ART.fullmatch(r['backdrop_path']):
+    if not ART.fullmatch(r['poster_path']) :
         return
     tid = int(r['id'])
     title = clean(r['title'])
@@ -40,7 +43,7 @@ def read_movie(r, today, keep):
     if not anchor and (votes < (150 if release < '2024' else 12) or len(title) > 95):
         return
     genres = [('Sci-Fi' if g == 'Science Fiction' else g) for g in
-              (genre.strip() for genre in r['genres'].split(',')) if g in GENRES]
+              (genre.strip() for genre in re.split('[,|]',r['genres'])) if g in GENRES]
     runtime = round(float(r['runtime']))
     plot = clean(r['overview'])
     avg = round(float(r['vote_average']), 2)
@@ -52,12 +55,14 @@ def read_movie(r, today, keep):
     date.fromisoformat(release)
     return dict(tmdb=tid, title=title, release=release, minutes=runtime, genres=genres,
                 plot=plot[:1197]+'…' if len(plot) > 1200 else plot,
-                poster=r['poster_path'], backdrop=r['backdrop_path'],
+                poster=r['poster_path'], backdrop=r['backdrop_path'] if ART.fullmatch(r['backdrop_path']) else '',
+                imdb=float(r['imdb_rating']) if re.fullmatch(r'[0-9]+(?:[.][0-9]+)?',r['imdb_rating']) and 0<float(r['imdb_rating'])<=10 else None,
+                cast=clean(', '.join(r['cast'].split(',')[:3]))[:150],
                 tmdbScore=avg, votes=votes, popularity=pop,
                 imdbId=r['imdb_id'] if re.fullmatch(r'tt[0-9]+', r['imdb_id']) else '')
 
 
-def select(archive, today, keep, old):
+def select(archive, stills, today, keep, old):
     all_films = {}
     with ZipFile(archive) as z:
         name = next(n for n in z.namelist() if n.endswith('.csv'))
@@ -70,11 +75,25 @@ def select(archive, today, keep, old):
                     continue
                 if m:
                     all_films[m['tmdb']] = m
+    print('Summary',len(all_films), 'eligible titles')
+    with ZipFile(stills) as z:
+        name = next(n for n in z.namelist() if n.endswith('.csv'))
+        with z.open(name) as source:
+            for row in csv.DictReader(TextIOWrapper(source,encoding='utf-8-sig',newline='')):
+                if not row['id'].isdigit():
+                    continue
+                tid = int(row['id'])
+                if tid not in all_films:
+                    continue
+                if row['adult'].lower() == 'true':
+                    del all_films[tid]
+                elif ART.fullmatch(row['backdrop_path']):
+                    all_films[tid]['backdrop'] = row['backdrop_path']
     by_votes = sorted(all_films.values(), key=lambda m: (-m['votes'], m['tmdb']))
     before = [m for m in by_votes if m['release'] <= '2023-10-12']
     modern = [m for m in by_votes if m['release'] > '2023-10-12']
     if len(before) < 1000 or len(modern) < 400 or len(all_films) < 5000:
-        raise ValueError('Incomplete TMDB snapshot')
+        raise ValueError(f'Incomplete TMDB snapshot {len(before)} historical {len(modern)} recent')
     chosen = {m['tmdb']: all_films.get(m['tmdb'], m) for m in old}
     def add(items):
         chosen.update((m['tmdb'], m) for m in items)
@@ -93,20 +112,22 @@ def select(archive, today, keep, old):
     movies = list(chosen.values())
     if len(movies) < 1400 or not keep.issubset(chosen):
         raise ValueError(f'Missing films {sorted(keep-set(chosen))} or catalog too small')
+    print('Coverage',sum(bool(m['backdrop']) for m in movies),'backdrops',sum(m['release']>='2026' for m in movies),'2026 films',sum(bool(m['imdb']) for m in movies),'IMDb scores')
     print('Selected', len(movies), 'films. Source date', stamp)
     print('Examples', [(m['title'],m['release']) for m in movies if m['title'].lower() in PINNED])
-    return dict(asOf=stamp, source='asaniczka/tmdb-movies-dataset-2023-930k-movies', movies=movies)
+    return dict(asOf=stamp, source='alanvourch/tmdb-movies-daily-updates', movies=movies)
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('metadata', type=Path)
+    cli.add_argument('stills', type=Path)
     cli.add_argument('ids', type=Path)
     args = cli.parse_args()
     previous = json.loads(DATA.read_text(encoding='utf8')) if DATA.exists() else {}
     required = set(map(int, re.findall(r'themoviedb.org/movie/(\d+)', Path('FILMS.md').read_text(encoding='utf8'))))
     assert len(required) == 24
-    catalog = select(args.metadata, date.today().isoformat(), required, previous.get('movies', []))
+    catalog = select(args.metadata, args.stills, date.today().isoformat(), required, previous.get('movies', []))
     if previous and catalog['asOf'] < previous['asOf']:
         raise ValueError('Older than last export')
     DATA.write_text(json.dumps(catalog, ensure_ascii=False, allow_nan=False, separators=(',', ':'))+'\n', encoding='utf8')
