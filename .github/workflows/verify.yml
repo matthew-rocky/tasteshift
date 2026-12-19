@@ -1,0 +1,29 @@
+name: Verify cinema build
+on:
+  push:
+    branches: [catalog-refresh]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm test && npm run build
+      - name: Check hero artwork availability
+        run: |
+          python - <<'PY'
+          import urllib.request, re
+          for url in ('https://posterflix.vercel.app/api/movie-posters?query=Project+Hail+Mary+2026','https://www.themoviedb.org/movie/687163','https://images.metahub.space/background/medium/tt12042730/img','https://images.metahub.space/background/large/tt11995650/img','https://image.tmdb.org/t/p/w1280/wLWvHcQz7N13DvSOTV7bHgwGXpT.jpg'):
+            try:
+              with urllib.request.urlopen(url,timeout=8) as r:
+                d=r.read(300000)
+                print('Example',url,r.status,r.getheader('Content-type'),len(d),d[:200] if b'{' in d[:5] else '',re.findall(rb'[^ <>]{1,130}/t/p/[^ <>]{1,90}',d)[:5])
+            except Exception as e: print('Example',url,str(e)[:120])
+          PY

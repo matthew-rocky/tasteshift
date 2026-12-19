@@ -1,4 +1,4 @@
-// Single-file portfolio build for file:// or any static host. No package install.
+// Single-file client with the catalog embedded. New artwork loads from TMDB.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { movies, profiles } from './catalog.js'
 
@@ -10,14 +10,15 @@ const art = Object.fromEntries([
 ].map(id => [id, inline('assets/' + id + '.webp', 'image/webp')]))
 art.tmdb = inline('assets/tmdb.svg','image/svg+xml')
 
-// Preserve each dependency's private scope. This targets the app's four flat,
+// Preserve each dependency's private scope. This targets the app's flat,
 // named imports; fail explicitly if dependencies change shape.
-const imports = new Set(['catalog.js', 'engine.js', 'icons.js', 'benchmark.js'])
+const imports = new Set(['cinema.js', 'discovery.js', 'engine.js', 'icons.js', 'benchmark.js'])
 const script = text('app.js')
   .replace(/^import \{([\w, ]+)\} from ['"]\.\/([\w.-]+)['"];?\r?$/gm, (_, names, path) => {
     if (!imports.delete(path)) throw Error('Unexpected import: ' + path)
     const body = text(path)
-      .replace(/^import movieData from .*$/m, () => 'const movieData = ' + text('data/audience.json'))
+      .replace(/^import (selection|core) from '\.\/data\/(catalog|cohorts)\.json'.*$/gm,
+        (_, key, file) => 'const '+key+' = '+text('data/'+file+'.json'))
       .replace(/^export (?=(const|function) )/gm, '')
     if (/^(import|export)\b/m.test(body)) throw Error('Unsupported module syntax: ' + path)
     return `const {${names}} = (() => {\n${body}\nreturn {${names}}\n})();`

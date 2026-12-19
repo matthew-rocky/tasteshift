@@ -11,6 +11,7 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Invalid PO
 
 const files = new Set([
   'index.html', 'app.js', 'engine.js', 'catalog.js', 'icons.js', 'benchmark.js',
+  'cinema.js', 'discovery.js', 'data/catalog.json', 'data/cohorts.json', 'Report.pdf',
   'style.css', 'benchmark.css', 'data/benchmark.json', 'data/audience.json', 'assets/tmdb.svg',
   'assets/classic.webp', 'assets/holiday.webp', 'assets/LUCIDE-LICENSE.txt',
   'assets/fonts/DM-LICENSE.txt', 'assets/fonts/Display-LICENSE.txt',
@@ -19,7 +20,7 @@ const files = new Set([
   ...movies.flatMap(m => [`assets/films/${m.id}.webp`, `assets/posters/${m.id}.webp`])
 ])
 const types = {
-  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.pdf': 'application/pdf',
   '.json': 'application/json', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.txt': 'text/plain'
 }
 
